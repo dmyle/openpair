@@ -17,11 +17,12 @@ Instructions for coding agents working in this repository.
 make build    # builds ./bin/openpair
 make vet      # go vet ./...
 make fmt      # gofmt -w cmd internal
+make test     # go test ./...
 make install  # go install ./cmd/openpair
 make clean    # rm -rf bin
 ```
 
-Run `make fmt && make vet && make build` after code changes. There are no automated tests; verification is manual.
+Run `make fmt && make vet && make test && make build` after code changes. Automated tests cover focused units; end-to-end behavior still needs manual verification.
 
 ## Layout
 

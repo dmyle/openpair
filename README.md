@@ -195,6 +195,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for design notes and testing details.
 make build   # build ./bin/openpair
 make vet     # go vet ./...
 make fmt     # gofmt cmd and internal
+make test    # go test ./...
 make install # go install ./cmd/openpair
 make clean   # remove ./bin
 ```

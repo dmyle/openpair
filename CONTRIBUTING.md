@@ -10,6 +10,7 @@ Agent-specific rules live in [AGENTS.md](AGENTS.md).
 make build    # go build -o bin/openpair ./cmd/openpair
 make vet      # go vet ./...
 make fmt      # gofmt -w cmd internal
+make test     # go test ./...
 make install  # go install ./cmd/openpair
 make clean    # rm -rf bin
 ```
@@ -55,7 +56,13 @@ make clean    # rm -rf bin
 
 ## Testing
 
-There are no automated tests; verification is manual. Be careful not to disrupt your live environment:
+Focused unit tests cover config persistence, supervisor readiness/PID/orphan behavior, Tailscale serve scoping, certserver HTTP behavior, LAN IP helpers, and important CLI helpers:
+
+```sh
+make test
+```
+
+End-to-end behavior still needs manual verification. Be careful not to disrupt your live environment:
 
 - `openpair status` / `status --verbose` are read-only and safe against the real config.
 - `down` stops the live OpenCode service (including the server running this session). Test it in isolation instead:
