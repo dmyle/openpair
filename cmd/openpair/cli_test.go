@@ -187,6 +187,15 @@ func TestCaddyCAPathUsesHome(t *testing.T) {
 	}
 }
 
+func TestCaddyCAPathRespectsXDGDataHome(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", tmp)
+	want := filepath.Join(tmp, "caddy", "pki", "authorities", "local", "root.crt")
+	if got := caddyCAPath(); got != want {
+		t.Fatalf("caddyCAPath = %q, want %q", got, want)
+	}
+}
+
 func TestProbeCertServerMatchesOpenpairPage(t *testing.T) {
 	handler := certserver.Handler("http://127.0.0.1:0/", []byte("CA-BYTES"), "AA:BB:CC")
 	srv := httptest.NewServer(handler)

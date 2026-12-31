@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -21,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/dmyle/openpair/internal/caddy"
 	"github.com/dmyle/openpair/internal/certserver"
 	"github.com/dmyle/openpair/internal/config"
 	"github.com/dmyle/openpair/internal/supervisor"
@@ -33,12 +35,19 @@ func certCommand() *cli.Command {
 		Usage: "Install the LAN certificate on your phone",
 		Flags: []cli.Flag{
 			&cli.StringFlag{Name: "out", Usage: "Write CA cert to this file and exit"},
+			&cli.BoolFlag{Name: "rotate", Usage: "Replace the Caddy local CA (phones must re-install the new one)"},
+			&cli.BoolFlag{Name: "yes", Usage: "With --rotate: skip the confirmation prompt"},
+			&cli.BoolFlag{Name: "no-serve", Usage: "With --rotate: do not reopen the cert download page"},
 			&cli.StringFlag{Name: "listen", Value: ":8444", Usage: "Port or address for cert download page (binds LAN IP by default)"},
 			&cli.DurationFlag{Name: "timeout", Value: 5 * time.Minute, Usage: "Auto-stop timer for background cert server"},
 			&cli.StringFlag{Name: "lan-ip", Usage: "LAN IPv4 address for QR/download URL (auto-detected if empty)"},
 			&cli.BoolFlag{Name: "no-qr", Usage: "Do not render terminal QR, just print URL"},
 		},
 		Action: func(c *cli.Context) error {
+			if c.Bool("rotate") {
+				return exitCode(runCertRotate(c.String("out"), c.Bool("yes"), c.Bool("no-serve"),
+					c.String("listen"), c.String("lan-ip"), c.Bool("no-qr"), c.Duration("timeout")))
+			}
 			return exitCode(runCert(c.String("out"), c.String("listen"), c.String("lan-ip"), c.Bool("no-qr"), c.Duration("timeout")))
 		},
 	}
@@ -60,11 +69,11 @@ func certServeCommand() *cli.Command {
 }
 
 func caddyCAPath() string {
-	home, err := os.UserHomeDir()
+	dataDir, err := caddy.DataDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, ".local", "share", "caddy", "pki", "authorities", "local", "root.crt")
+	return caddy.RootCertPath(dataDir)
 }
 
 func certFingerprint(pemData []byte) (string, error) {
@@ -409,4 +418,147 @@ func stopCertServer() (addr string, wasRunning bool, err error) {
 		return addr, true, fmt.Errorf("still listening on %s", addr)
 	}
 	return addr, wasRunning, nil
+}
+
+// runCertRotate replaces Caddy's local CA. It never stops the OpenCode service:
+// when the openpair stack is running it is stopped with the supervisor, the CA
+// is rotated, and the stack is brought back via runUp. On any failure after the
+// backup renames, the old CA is restored and the command exits non-zero.
+func runCertRotate(outPath string, yes, noServe bool, listen, lanIPFlag string, noQR bool, timeout time.Duration) int {
+	if strings.TrimSpace(outPath) != "" {
+		printFail("Rotate", "--rotate and --out are mutually exclusive", "Use --rotate to replace the CA, or --out to export it.")
+		return 1
+	}
+	if !confirmRotate(yes, isTerminal(os.Stdin), os.Stdin, os.Stdout) {
+		return 1
+	}
+
+	cfg, err := config.Load()
+	if err != nil {
+		cfg = config.Default()
+	}
+	if pids := supervisor.ForeignCaddyPIDs(cfg.Caddyfile); len(pids) > 0 {
+		printFail("Rotate", "another Caddy (pid "+strconv.Itoa(pids[0])+") may share Caddy's data",
+			"Stop that Caddy, then rerun: openpair cert --rotate")
+		return 1
+	}
+
+	dataDir, err := caddy.DataDir()
+	if err != nil {
+		printFail("Caddy CA", "could not locate the Caddy data dir", err.Error())
+		return 1
+	}
+
+	_, _, certErr := stopCertServer()
+	if certErr != nil {
+		printFail("Cert server", certErr.Error(), "Wait for its timer, then rerun: openpair cert --rotate")
+		return 1
+	}
+
+	pidPath, _ := config.PIDPath()
+	pid := supervisor.ReadManagedPID(pidPath, "__supervise")
+	wasRunning := pid > 0
+	if wasRunning {
+		supervisor.StopSupervisor(pid, 5*time.Second)
+		_ = os.Remove(pidPath)
+		supervisor.KillOrphans(cfg)
+		if cfg.LanIP != "" {
+			caddyAddr := net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))
+			if !supervisor.WaitTCPClosed(caddyAddr, 5*time.Second) {
+				printFail("Caddy", "still listening on "+caddyAddr, "Stop it, then rerun: openpair cert --rotate")
+				return 1
+			}
+		}
+	}
+
+	rot, err := caddy.Rotate(dataDir, time.Now())
+	if err != nil {
+		printFail("Rotate", "could not back up the old CA", firstLine(err.Error()))
+		return 1
+	}
+	restore := func() {
+		if rerr := rot.Restore(); rerr != nil {
+			printFail("Rotate", "could not restore the old CA backup", rerr.Error())
+		}
+	}
+
+	if !wasRunning {
+		printOK("CA rotated", "old CA backed up")
+		fmt.Println("Next: openpair up (Caddy creates the new CA), then openpair cert to install it")
+		return 0
+	}
+
+	if code := runUp(""); code != 0 {
+		restore()
+		printFail("Rotate", "stack did not come back; old CA restored", "Run: openpair up")
+		return code
+	}
+
+	data, err := waitRootCert(dataDir, 8*time.Second)
+	if err != nil {
+		restore()
+		printFail("Rotate", "Caddy did not write a new root CA", "Old CA restored. Check: openpair status")
+		return 1
+	}
+	fingerprint, err := certFingerprint(data)
+	if err != nil {
+		printFail("Rotate", "could not read the new CA fingerprint", err.Error())
+		return 1
+	}
+	printOK("CA rotated", fingerprint)
+
+	if noServe {
+		fmt.Println("Install the new CA on your phone: openpair cert")
+		return 0
+	}
+	return runCert("", listen, lanIPFlag, noQR, timeout)
+}
+
+// waitRootCert polls for Caddy's freshly generated root CA cert.
+func waitRootCert(dataDir string, timeout time.Duration) ([]byte, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		data, err := os.ReadFile(caddy.RootCertPath(dataDir))
+		if err == nil {
+			return data, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// confirmRotate proceeds when yes is set. Non-interactive stdin requires --yes.
+func confirmRotate(yes, interactive bool, stdin io.Reader, stdout io.Writer) bool {
+	if yes {
+		return true
+	}
+	if !interactive {
+		printFail("Rotate", "stdin is not a terminal", "Re-run with --yes to confirm.")
+		return false
+	}
+	fmt.Fprintln(stdout, "This briefly stops the openpair background stack (not the OpenCode service),")
+	fmt.Fprintln(stdout, "backs up the Caddy local CA, and lets Caddy create a new one.")
+	fmt.Fprintln(stdout, "Phones must install the new CA afterwards.")
+	fmt.Fprint(stdout, "Continue? [y/N] ")
+	line, _ := bufio.NewReader(stdin).ReadString('\n')
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "y", "yes":
+		return true
+	default:
+		printFail("Rotate", "cancelled", "")
+		return false
+	}
+}
+
+func isTerminal(f *os.File) bool {
+	if f == nil {
+		return false
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return fi.Mode()&os.ModeCharDevice != 0
 }

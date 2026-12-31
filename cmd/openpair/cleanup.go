@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/dmyle/openpair/internal/caddy"
 	"github.com/dmyle/openpair/internal/config"
 	"github.com/urfave/cli/v2"
 )
@@ -81,9 +82,9 @@ func removeDirIfEmpty(path string) {
 }
 
 func caddyCADir() string {
-	home, err := os.UserHomeDir()
+	dataDir, err := caddy.DataDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(home, ".local", "share", "caddy", "pki", "authorities", "local")
+	return caddy.AuthorityDir(dataDir)
 }
