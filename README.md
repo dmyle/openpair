@@ -167,27 +167,14 @@ Transitive dependencies pulled in by `urfave/cli/v2`:
 
 ## Project structure
 
-```
-cmd/openpair/
-  main.go        CLI definitions (commands, flags, hidden commands)
-  setup.go       `setup` (configure only)
-  up.go          `up` (start everything in the background)
-  status.go      `status` (live checks)
-  down.go        `down` (stop everything)
-  pair.go        `pair` (QR/link)
-  cert.go        `cert` (LAN CA page + fingerprint)
-  cert.html      embedded install steps (Android + iPhone)
-  supervise.go   background supervisor for `up`
-  output.go      shared ✓/✗ output, QR rendering, live status lines
-internal/
-  caddy/         run/validate Caddy
-  config/        config.json, state dir, PID path
-  netinfo/       LAN IPv4 detection, Tailscale DNS name
-  opencode/      `opencode service` + `pair` wrappers
-  tailscale/     self status, Serve capability, scoped serve clear
-```
+The CLI owns user-facing commands and output; the internal packages own the work and return errors.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for design notes and testing details.
+- `cmd/openpair/` — CLI commands, flags, output helpers, and hidden background entry points.
+- `internal/supervisor/` — background supervision, process/PID helpers, readiness reporting.
+- `internal/certserver/` — LAN CA download page.
+- `internal/caddy/`, `internal/tailscale/`, `internal/opencode/`, `internal/config/`, `internal/netinfo/` — wrappers and helpers around the tools and state `openpair` coordinates.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture and testing details.
 
 ## Development
 

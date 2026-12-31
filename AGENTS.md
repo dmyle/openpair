@@ -26,11 +26,13 @@ Run `make fmt && make vet && make test && make build` after code changes. Automa
 
 ## Layout
 
-- `cmd/openpair/` is for the CLI: one file per user command (`setup`, `up`, `status`, `down`, `pair`, `cert`), plus `main.go` for command definitions and `output.go` for shared `✓`/`✗` and QR output.
+- `cmd/openpair/` is for the CLI: one file per user command (`setup`, `up`, `status`, `down`, `cleanup`, `pair`, `cert`), plus `main.go` for command definitions and `output.go` for shared `✓`/`✗` and QR output.
 - Everything else lives in `internal/` and returns errors instead of printing. Background supervision belongs in `internal/supervisor`; the cert download page belongs in `internal/certserver`.
 - Keep the tree lean: don't copy it here verbatim; treat the layout as a rule, not a checklist.
 
 ## Design rules (do not break)
+
+- **Keep documentation in sync.** Any behavior, command, flag, default, safety rule, layout, or test-workflow change must update the relevant docs in the same change: `README.md` for users, `CONTRIBUTING.md` for contributors, and `AGENTS.md` for agent rules. Prefer durable rules over per-file trees so docs don't drift.
 
 - **OpenCode is never restarted by `up`.** `setup` only calls `opencode service set` when the bind/port actually differs. `up` starts the service only if it is not reachable.
 - **`down` stops everything by design**, including the OpenCode service and the background cert server. Each stop is verified and failures don't skip later steps.
