@@ -160,6 +160,16 @@ func probeCertServer(addr string) bool {
 }
 
 func runCert(outPath string, listen string, lanIPFlag string, noQR bool, timeout time.Duration) int {
+	cfg, err := config.Load()
+	if err != nil {
+		printFail("Config", "could not read config", err.Error())
+		return 1
+	}
+	if !cfg.LanEnabled {
+		printFail("LAN", "not enabled", "Run: openpair setup --lan")
+		return 1
+	}
+
 	src := caddyCAPath()
 	info, err := os.Stat(src)
 	if err != nil || info.IsDir() {
@@ -429,13 +439,16 @@ func runCertRotate(outPath string, yes, noServe bool, listen, lanIPFlag string, 
 		printFail("Rotate", "--rotate and --out are mutually exclusive", "Use --rotate to replace the CA, or --out to export it.")
 		return 1
 	}
-	if !confirmRotate(yes, isTerminal(os.Stdin), os.Stdin, os.Stdout) {
-		return 1
-	}
-
 	cfg, err := config.Load()
 	if err != nil {
 		cfg = config.Default()
+	}
+	if !cfg.LanEnabled {
+		printFail("LAN", "not enabled", "Run: openpair setup --lan")
+		return 1
+	}
+	if !confirmRotate(yes, isTerminal(os.Stdin), os.Stdin, os.Stdout) {
+		return 1
 	}
 	if pids := supervisor.ForeignCaddyPIDs(cfg.Caddyfile); len(pids) > 0 {
 		printFail("Rotate", "another Caddy (pid "+strconv.Itoa(pids[0])+") may share Caddy's data",

@@ -356,51 +356,19 @@ func supervise(cfg config.Config, report func(Report)) *Error {
 		time.Sleep(100 * time.Millisecond)
 	}
 
-	caddyOut := &lockedBuffer{}
-	caddyWriter := io.MultiWriter(logFile, caddyOut)
-	caddyCmd := caddy.Command(cfg.Caddyfile, cfg.LanIP)
-	caddyCmd.Stdout = caddyWriter
-	caddyCmd.Stderr = caddyWriter
-	if err := caddyCmd.Start(); err != nil {
-		stopTailscale(tsCmd, tsDone, &tsExited)
-		_ = tailscale.Clear(cfg.OpenCodePort)
-		return fail("Caddy", "could not start caddy", err.Error())
-	}
-	caddyDone := make(chan error, 1)
-	go func() { caddyDone <- caddyCmd.Wait() }()
-	caddyExited := false
-
-	caddyAddr := net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))
-	caddyDeadline := time.Now().Add(8 * time.Second)
-	caddyReady := false
-	for !caddyReady {
-		select {
-		case err := <-caddyDone:
-			caddyExited = true
-			msg, fix := caddyFailureReason(caddyOut.String(), cfg, logPath)
-			if msg == "" && err != nil {
-				msg = err.Error()
-			}
+	var caddyCmd *exec.Cmd
+	var caddyDone chan error
+	var caddyExited *bool
+	if cfg.LanEnabled {
+		p, cerr := startCaddy(cfg, logFile, logPath)
+		if cerr != nil {
 			stopTailscale(tsCmd, tsDone, &tsExited)
 			_ = tailscale.Clear(cfg.OpenCodePort)
-			return fail("Caddy", msg, fix)
-		default:
+			return fail(cerr.Label, cerr.Msg, cerr.Fix)
 		}
-		if TCPReachable(caddyAddr) {
-			caddyReady = true
-			break
-		}
-		if time.Now().After(caddyDeadline) {
-			msg, fix := caddyFailureReason(caddyOut.String(), cfg, logPath)
-			if msg == "" {
-				msg = "not listening on " + caddyAddr
-			}
-			stopCaddy(caddyCmd, caddyDone, &caddyExited)
-			stopTailscale(tsCmd, tsDone, &tsExited)
-			_ = tailscale.Clear(cfg.OpenCodePort)
-			return fail("Caddy", msg, fix)
-		}
-		time.Sleep(150 * time.Millisecond)
+		caddyCmd = p.cmd
+		caddyDone = p.done
+		caddyExited = &p.exited
 	}
 
 	// Ready: hand control back to `openpair up` (which exits immediately).
@@ -413,16 +381,65 @@ func supervise(cfg config.Config, report func(Report)) *Error {
 	select {
 	case <-sigCh:
 	case <-caddyDone:
-		caddyExited = true
+		if caddyExited != nil {
+			*caddyExited = true
+		}
 	case <-tsDone:
 		tsExited = true
 	}
 
-	stopCaddy(caddyCmd, caddyDone, &caddyExited)
+	stopCaddy(caddyCmd, caddyDone, caddyExited)
 	stopTailscale(tsCmd, tsDone, &tsExited)
 	_ = tailscale.Clear(cfg.OpenCodePort)
 	fmt.Fprintln(logFile, "supervisor stopped cleanly")
 	return nil
+}
+
+type caddyProc struct {
+	cmd    *exec.Cmd
+	done   chan error
+	exited bool
+}
+
+func startCaddy(cfg config.Config, logFile *os.File, logPath string) (*caddyProc, *Error) {
+	out := &lockedBuffer{}
+	writer := io.MultiWriter(logFile, out)
+	cmd := caddy.Command(cfg.Caddyfile, cfg.LanIP)
+	cmd.Stdout = writer
+	cmd.Stderr = writer
+	if err := cmd.Start(); err != nil {
+		return nil, &Error{Label: "Caddy", Msg: "could not start caddy", Fix: err.Error()}
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	p := &caddyProc{cmd: cmd, done: done}
+
+	addr := net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))
+	deadline := time.Now().Add(8 * time.Second)
+	for {
+		select {
+		case err := <-done:
+			p.exited = true
+			msg, fix := caddyFailureReason(out.String(), cfg, logPath)
+			if msg == "" && err != nil {
+				msg = err.Error()
+			}
+			return nil, &Error{Label: "Caddy", Msg: msg, Fix: fix}
+		default:
+		}
+		if TCPReachable(addr) {
+			return p, nil
+		}
+		if time.Now().After(deadline) {
+			msg, fix := caddyFailureReason(out.String(), cfg, logPath)
+			if msg == "" {
+				msg = "not listening on " + addr
+			}
+			stopCaddy(cmd, done, &p.exited)
+			return nil, &Error{Label: "Caddy", Msg: msg, Fix: fix}
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
 }
 
 func tsFailureReason(out, logPath string) (string, string) {

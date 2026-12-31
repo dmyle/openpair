@@ -15,6 +15,7 @@ func main() {
 		Usage: "Use OpenCode securely on your phone",
 		Commands: []*cli.Command{
 			setupCommand(),
+			doctorCommand(),
 			upCommand(),
 			pairCommand(),
 			statusCommand(),

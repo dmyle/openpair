@@ -10,6 +10,7 @@ import (
 type Config struct {
 	OpenCodePort int    `json:"opencode_port"`
 	LanPort      int    `json:"lan_port"`
+	LanEnabled   bool   `json:"lan_enabled"`
 	LanIP        string `json:"lan_ip,omitempty"`
 	Caddyfile    string `json:"caddyfile,omitempty"`
 	Initialized  bool   `json:"initialized"`
@@ -51,6 +52,10 @@ func Load() (Config, error) {
 		}
 		return cfg, err
 	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return Default(), err
+	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return Default(), err
 	}
@@ -59,6 +64,10 @@ func Load() (Config, error) {
 	}
 	if cfg.LanPort == 0 {
 		cfg.LanPort = 8443
+	}
+	// Legacy configs predate the lan_enabled flag; a saved Caddyfile means LAN was configured.
+	if _, ok := raw["lan_enabled"]; !ok && cfg.Caddyfile != "" {
+		cfg.LanEnabled = true
 	}
 	return cfg, nil
 }

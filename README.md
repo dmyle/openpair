@@ -6,7 +6,7 @@ Linux only.
 
 ## Why openpair?
 
-OpenCode Mobile needs a server to connect to. OpenCode's native remote pairing is designed for access from anywhere, which means exposing your server to the internet.
+OpenCode Mobile needs a server to connect to. OpenCode's native remote pairing is designed for access from anywhere, which means exposing your server to the internet. LAN access is optional; install Caddy only if you want it.
 
 `openpair` takes a different approach: keep OpenCode private and expose it only to devices you trust.
 
@@ -31,10 +31,10 @@ Before installing `openpair`, make sure you have:
 |---|---|
 | [Go 1.24+](https://go.dev/doc/install) | Install or build openpair |
 | [OpenCode](https://opencode.ai/) | Desktop coding agent |
-| [Caddy](https://caddyserver.com/docs/install) | Local HTTPS for LAN access |
+| [Caddy](https://caddyserver.com/docs/install) | Local HTTPS for LAN access (optional) |
 | [Tailscale](https://tailscale.com/download) | Private network access |
 
-All dependencies must be available in your `PATH`.
+All required dependencies must be available in your `PATH`.
 
 ### 1. Install openpair
 
@@ -54,17 +54,7 @@ make build
 
 The binary will be available at `./bin/openpair`.
 
-### 2. Install Caddy
-
-Caddy serves HTTPS on your local network. Follow the official [Caddy installation guide](https://caddyserver.com/docs/install) for your Linux distribution.
-
-**Verify:**
-
-```sh
-caddy version
-```
-
-### 3. Configure Tailscale
+### 2. Configure Tailscale
 
 Install Tailscale on your desktop and phone, then sign in to the same tailnet
 
@@ -88,18 +78,19 @@ sudo tailscale set --operator=$USER
 tailscale status
 ```
 
-### 4. Verify the installation
+### 3. Verify the installation
 
 Check that all required commands are available in your `PATH`:
 
 ```sh
-command -v opencode caddy tailscale openpair
-caddy version
+command -v opencode tailscale openpair
 ```
 
-### 5. Configure OpenPair
+After setup, `openpair doctor` re-checks every prerequisite (binaries, OpenCode bind, Tailscale connection/Serve/operator, and Caddy + LAN IP when LAN is enabled) without changing anything. Caddy is reported as optional unless LAN is enabled.
 
-This configures OpenCode, Caddy, and Tailscale as needed for your selected connection method.
+### 4. Configure OpenPair
+
+This configures OpenCode and Tailscale. Add `--lan` if you also want LAN access (requires Caddy).
 
 ```sh
 openpair setup
@@ -114,13 +105,29 @@ openpair pair
 
 Scan the QR code using OpenCode Mobile.
 
-## LAN connection (without Tailscale)
+## LAN connection
 
-OpenPair also supports direct connections over your local network without Tailscale.
+OpenPair also supports direct connections over your local network, alongside or instead of Tailscale.
 
 Your phone and desktop must be on the same local network, with device-to-device communication enabled.
 
-**1. Install the local certificate on your phone:**
+**1. Install Caddy:**
+
+Caddy serves HTTPS on your local network. Follow the official [Caddy installation guide](https://caddyserver.com/docs/install) for your Linux distribution, then verify:
+
+```sh
+caddy version
+```
+
+**2. Enable LAN support:**
+
+```sh
+openpair setup --lan
+```
+
+This configures Caddy and saves your LAN address. Disable it later with `openpair setup --lan=false`.
+
+**3. Install the local certificate on your phone:**
 
 ```sh
 openpair cert
@@ -130,13 +137,13 @@ This starts a temporary certificate download page and displays the CA's SHA-256 
 
 Compare the fingerprint before installing and trusting the certificate on your phone.
 
-**2. Generate a LAN pairing QR:**
+**4. Generate a LAN pairing QR:**
 
 ```sh
 openpair pair --target lan
 ```
 
-Scan the QR using OpenCode Mobile.
+Scan the QR using OpenCode Mobile. The default `openpair pair` also uses the Tailscale address.
 
 **Note:** Some Android apps reject user-installed certificate authorities. If LAN pairing doesn't work, use Tailscale instead.
 
@@ -144,7 +151,8 @@ Scan the QR using OpenCode Mobile.
 
 | Command | Description |
 |---|---|
-| `setup` | Configure OpenCode, Caddy, and Tailscale |
+| `setup` | Configure OpenCode and Tailscale (add `--lan` for Caddy/LAN) |
+| `doctor` | Check prerequisites without changing anything |
 | `up` | Start the background services |
 | `pair` | Generate a pairing QR code |
 | `status` | Show service status and uptime |
@@ -162,6 +170,7 @@ Scan the QR using OpenCode Mobile.
 | Phone cannot connect over LAN | Check that both devices are on the same Wi-Fi and client isolation is disabled. |
 | LAN IP changed | Run `openpair up` again, then generate a new pairing QR. |
 | Existing Tailscale Serve configuration | Check `tailscale serve status` and resolve conflicting configuration. |
+| LAN pairing says not enabled | Run `openpair setup --lan` (requires Caddy). |
 | CA rotation refused | Check for another running Caddy instance before retrying. |
 
 Logs are available at:
@@ -173,7 +182,7 @@ Logs are available at:
 ## Security
 
 - OpenCode listens only on `127.0.0.1`.
-- Caddy and the certificate server bind only to your LAN IP.
+- Caddy and the certificate server bind only to your LAN IP (when LAN is enabled).
 - Tailscale access is restricted to your tailnet. Funnel is never used.
 - The certificate download server uses HTTP. Always verify the CA fingerprint before installing it.
 - `openpair` does not store or print your OpenCode password. It is briefly visible in the process list during setup.

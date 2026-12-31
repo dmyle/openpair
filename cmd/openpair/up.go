@@ -48,14 +48,6 @@ func superviseCommand() *cli.Command {
 }
 
 func runUp(lanIP string) int {
-	for _, bin := range []string{"opencode", "caddy", "tailscale"} {
-		if err := requireBin(bin); err != nil {
-			label := strings.ToUpper(bin[:1]) + bin[1:]
-			printFail(label, bin+" not found in PATH", "Install "+bin+" and make sure it is in PATH.")
-			return 1
-		}
-	}
-
 	cfg, err := config.Load()
 	if err != nil {
 		printFail("Config", "could not read config", err.Error())
@@ -66,12 +58,28 @@ func runUp(lanIP string) int {
 		return 1
 	}
 
-	desiredIP, err := resolveLanIPPreferCurrent(lanIP, cfg.LanIP)
-	if err != nil {
-		printFail("Network", err.Error(), "Pass --lan-ip <LAN IPv4>.")
-		return 1
+	required := []string{"opencode", "tailscale"}
+	if cfg.LanEnabled {
+		required = append(required, "caddy")
 	}
-	ipChanged := cfg.LanIP != "" && desiredIP != cfg.LanIP
+	for _, bin := range required {
+		if err := requireBin(bin); err != nil {
+			label := strings.ToUpper(bin[:1]) + bin[1:]
+			printFail(label, bin+" not found in PATH", "Install "+bin+" and make sure it is in PATH.")
+			return 1
+		}
+	}
+
+	desiredIP := cfg.LanIP
+	ipChanged := false
+	if cfg.LanEnabled {
+		desiredIP, err = resolveLanIPPreferCurrent(lanIP, cfg.LanIP)
+		if err != nil {
+			printFail("Network", err.Error(), "Pass --lan-ip <LAN IPv4>.")
+			return 1
+		}
+		ipChanged = cfg.LanIP != "" && desiredIP != cfg.LanIP
+	}
 
 	pidPath, _ := config.PIDPath()
 	pid := supervisor.ReadManagedPID(pidPath, "__supervise")
@@ -90,26 +98,28 @@ func runUp(lanIP string) int {
 		supervisor.WaitTCPClosed(net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort)), 3*time.Second)
 	}
 
-	cfg.LanIP = desiredIP
-	if !netinfo.HasIP(cfg.LanIP) {
-		printFail("Network", "LAN IP "+cfg.LanIP+" is not assigned on any interface",
-			"Wi-Fi/LAN is disconnected or still getting an IP (happens briefly when internet drops).\nCheck 'ip -4 addr', reconnect Wi-Fi, then rerun openpair up (or pass --lan-ip <current IP>).")
-		return 1
-	}
-	caddyAddr := net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))
-	if supervisor.TCPReachable(caddyAddr) && !supervisor.WaitTCPClosed(caddyAddr, 2*time.Second) {
-		printFail("Caddy", "port "+strconv.Itoa(cfg.LanPort)+" already in use on "+cfg.LanIP,
-			"Stop whatever is listening there, then rerun: openpair up")
-		return 1
-	}
+	if cfg.LanEnabled {
+		cfg.LanIP = desiredIP
+		if !netinfo.HasIP(cfg.LanIP) {
+			printFail("Network", "LAN IP "+cfg.LanIP+" is not assigned on any interface",
+				"Wi-Fi/LAN is disconnected or still getting an IP (happens briefly when internet drops).\nCheck 'ip -4 addr', reconnect Wi-Fi, then rerun openpair up (or pass --lan-ip <current IP>).")
+			return 1
+		}
+		caddyAddr := net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))
+		if supervisor.TCPReachable(caddyAddr) && !supervisor.WaitTCPClosed(caddyAddr, 2*time.Second) {
+			printFail("Caddy", "port "+strconv.Itoa(cfg.LanPort)+" already in use on "+cfg.LanIP,
+				"Stop whatever is listening there, then rerun: openpair up")
+			return 1
+		}
 
-	if err := ensureCaddyfile(&cfg); err != nil {
-		printFail("Caddy", "could not write Caddyfile", err.Error())
-		return 1
-	}
-	if err := caddy.Validate(cfg.Caddyfile, cfg.LanIP); err != nil {
-		printFail("Caddy", "config invalid", firstLine(err.Error())+"\nCaddyfile: "+cfg.Caddyfile)
-		return 1
+		if err := ensureCaddyfile(&cfg); err != nil {
+			printFail("Caddy", "could not write Caddyfile", err.Error())
+			return 1
+		}
+		if err := caddy.Validate(cfg.Caddyfile, cfg.LanIP); err != nil {
+			printFail("Caddy", "config invalid", firstLine(err.Error())+"\nCaddyfile: "+cfg.Caddyfile)
+			return 1
+		}
 	}
 	// Do not call `opencode service set` here (it restarts the OpenCode service).
 	if err := ensureOpenCodeRunning(cfg.OpenCodePort); err != nil {
@@ -162,10 +172,15 @@ func upLive(cfg config.Config) bool {
 	if !supervisor.TCPReachable(ocAddr) {
 		return false
 	}
-	if cfg.LanIP == "" {
-		return false
-	}
-	if !supervisor.TCPReachable(net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))) {
+	if cfg.LanEnabled {
+		if cfg.LanIP == "" {
+			return false
+		}
+		if !supervisor.TCPReachable(net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))) {
+			return false
+		}
+	} else if cfg.LanIP != "" && supervisor.TCPReachable(net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))) {
+		// A stale Caddy from before LAN was disabled is still running; restart to drop it.
 		return false
 	}
 	_, serving, err := tailscale.ServeHost(cfg.OpenCodePort)

@@ -91,9 +91,20 @@ func startForeignCaddy(t *testing.T) {
 	})
 }
 
-func TestRunCertRotateRefusesForeignCaddy(t *testing.T) {
+func TestRunCertRotateRefusesLANDisabled(t *testing.T) {
 	isolateRotateEnv(t)
 	cfg := config.Config{OpenCodePort: 18096, LanPort: 18443}
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("Save config: %v", err)
+	}
+	if code := runCertRotate("", true, true, "", "", true, time.Minute); code != 1 {
+		t.Fatalf("runCertRotate with LAN disabled = %d, want 1", code)
+	}
+}
+
+func TestRunCertRotateRefusesForeignCaddy(t *testing.T) {
+	isolateRotateEnv(t)
+	cfg := config.Config{OpenCodePort: 18096, LanPort: 18443, LanEnabled: true}
 	cfg.Caddyfile = "definitely-not-in-our-cmdline-Caddyfile"
 	if err := config.Save(cfg); err != nil {
 		t.Fatalf("Save config: %v", err)
@@ -111,7 +122,7 @@ func TestRunCertRotateRefusesForeignCaddy(t *testing.T) {
 
 func TestRunCertRotateWithoutStack(t *testing.T) {
 	isolateRotateEnv(t)
-	cfg := config.Config{OpenCodePort: 18096, LanPort: 18443}
+	cfg := config.Config{OpenCodePort: 18096, LanPort: 18443, LanEnabled: true}
 	cfg.Caddyfile = filepath.Join(t.TempDir(), "test-Caddyfile")
 	if err := config.Save(cfg); err != nil {
 		t.Fatalf("Save config: %v", err)

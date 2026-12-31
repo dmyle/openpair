@@ -86,13 +86,19 @@ func printVerboseStatus(cfg config.Config) {
 	dir, _ := config.Dir()
 	fmt.Println()
 	fmt.Printf("%-10s %s\n", "Config:", path)
-	if cfg.Caddyfile != "" {
-		fmt.Printf("%-10s %s\n", "Caddyfile:", cfg.Caddyfile)
+	if cfg.LanEnabled {
+		fmt.Printf("%-10s enabled\n", "LAN:")
+		if cfg.Caddyfile != "" {
+			fmt.Printf("%-10s %s\n", "Caddyfile:", cfg.Caddyfile)
+		}
+		fmt.Printf("%-10s %s\n", "Caddy CA:", caddyCAPath())
+		fmt.Printf("%-10s %s\n", "LAN IP:", cfg.LanIP)
+		fmt.Printf("%-10s opencode %d, lan %d\n", "Ports:", cfg.OpenCodePort, cfg.LanPort)
+	} else {
+		fmt.Printf("%-10s disabled\n", "LAN:")
+		fmt.Printf("%-10s opencode %d\n", "Ports:", cfg.OpenCodePort)
 	}
-	fmt.Printf("%-10s %s\n", "Caddy CA:", caddyCAPath())
 	fmt.Printf("%-10s %s\n", "Logs:", filepath.Join(dir, "openpair.log"))
-	fmt.Printf("%-10s %s\n", "LAN IP:", cfg.LanIP)
-	fmt.Printf("%-10s opencode %d, lan %d\n", "Ports:", cfg.OpenCodePort, cfg.LanPort)
 	if out, err := tailscale.Status(); strings.TrimSpace(out) != "" {
 		fmt.Println("Tailscale serve:")
 		fmt.Print(out)

@@ -63,6 +63,10 @@ func runPair(lanIP string, target string, showLink bool) int {
 	var label, url string
 	switch target {
 	case "lan":
+		if !cfg.LanEnabled {
+			printFail("LAN", "not enabled", "Run: openpair setup --lan")
+			return 1
+		}
 		ip, err := resolveLanIPPreferCurrent(lanIP, cfg.LanIP)
 		if err != nil {
 			printFail("Network", err.Error(), "Pass --lan-ip <LAN IPv4>.")

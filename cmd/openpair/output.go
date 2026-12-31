@@ -55,11 +55,13 @@ func printComponentLines(cfg config.Config) bool {
 		printFail("OpenCode", "not running", "")
 		allUp = false
 	}
-	if cfg.LanIP != "" && supervisor.TCPReachable(net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))) {
-		printOK("Caddy", lanURL(cfg))
-	} else {
-		printFail("Caddy", "not running", "")
-		allUp = false
+	if cfg.LanEnabled {
+		if cfg.LanIP != "" && supervisor.TCPReachable(net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))) {
+			printOK("Caddy", lanURL(cfg))
+		} else {
+			printFail("Caddy", "not running", "")
+			allUp = false
+		}
 	}
 	host, serving, _ := tailscale.ServeHost(cfg.OpenCodePort)
 	if serving {

@@ -27,10 +27,12 @@ func setupCommand() *cli.Command {
 			&cli.StringFlag{Name: "lan-ip", Usage: "LAN IPv4 address (auto-detected if empty)"},
 			&cli.IntFlag{Name: "port", Value: 4096, Usage: "OpenCode local port"},
 			&cli.IntFlag{Name: "lan-port", Value: 8443, Usage: "LAN HTTPS port (Caddy)"},
+			&cli.BoolFlag{Name: "lan", Usage: "Enable LAN access over HTTPS (requires caddy); use --lan=false to disable"},
 			&cli.BoolFlag{Name: "reset-password", Usage: "Rotate OpenCode service password (invalidates existing paired sessions)"},
 		},
 		Action: func(c *cli.Context) error {
-			return exitCode(runSetup(c.String("lan-ip"), c.Int("port"), c.Int("lan-port"), c.Bool("reset-password")))
+			return exitCode(runSetup(c.String("lan-ip"), c.Int("port"), c.Int("lan-port"),
+				c.Bool("reset-password"), c.IsSet("lan"), c.Bool("lan")))
 		},
 	}
 }
@@ -42,29 +44,49 @@ func requireBin(name string) error {
 	return nil
 }
 
-func runSetup(lanIP string, port int, lanPort int, resetPassword bool) int {
-	for _, bin := range []string{"opencode", "caddy", "tailscale"} {
-		if err := requireBin(bin); err != nil {
-			label := strings.ToUpper(bin[:1]) + bin[1:]
-			printFail(label, bin+" not found in PATH", "Install "+bin+" and make sure it is in PATH, then rerun: openpair setup")
-			return 1
-		}
+func lanChoice(cfg config.Config, set, enabled bool) bool {
+	if !set {
+		return cfg.LanEnabled
 	}
+	return enabled
+}
 
+func runSetup(lanIP string, port int, lanPort int, resetPassword, lanSet, lanFlag bool) int {
 	cfg, err := config.Load()
 	if err != nil {
 		printFail("Config", "could not read config", err.Error())
 		return 1
 	}
+	lanEnabled := lanChoice(cfg, lanSet, lanFlag)
+
+	required := []string{"opencode", "tailscale"}
+	if lanEnabled {
+		required = append(required, "caddy")
+	}
+	for _, bin := range required {
+		if err := requireBin(bin); err != nil {
+			label := strings.ToUpper(bin[:1]) + bin[1:]
+			fix := "Install " + bin + " and make sure it is in PATH, then rerun: openpair setup"
+			if bin == "caddy" {
+				fix = "Install caddy and make sure it is in PATH, or disable LAN with: openpair setup --lan=false"
+			}
+			printFail(label, bin+" not found in PATH", fix)
+			return 1
+		}
+	}
+
 	cfg.OpenCodePort = port
 	cfg.LanPort = lanPort
+	cfg.LanEnabled = lanEnabled
 
-	resolvedIP, err := resolveLanIP(lanIP)
-	if err != nil {
-		printFail("Network", err.Error(), "Pass --lan-ip <this machine's LAN IPv4>, then rerun: openpair setup")
-		return 1
+	if lanEnabled {
+		resolvedIP, err := resolveLanIP(lanIP)
+		if err != nil {
+			printFail("Network", err.Error(), "Pass --lan-ip <this machine's LAN IPv4>, then rerun: openpair setup --lan")
+			return 1
+		}
+		cfg.LanIP = resolvedIP
 	}
-	cfg.LanIP = resolvedIP
 
 	// `opencode service set` writes config and restarts the managed service.
 	// Only touch it when the bind/port actually differs.
@@ -83,13 +105,15 @@ func runSetup(lanIP string, port int, lanPort int, resetPassword bool) int {
 	}
 	printOK("OpenCode", "password and port set")
 
-	if err := ensureCaddyfile(&cfg); err != nil {
-		printFail("Caddy", "could not write Caddyfile", err.Error())
-		return 1
-	}
-	if err := caddy.Validate(cfg.Caddyfile, cfg.LanIP); err != nil {
-		printFail("Caddy", "config invalid", firstLine(err.Error())+"\nFix the Caddyfile or rerun with --lan-ip <LAN IPv4>: "+cfg.Caddyfile)
-		return 1
+	if lanEnabled {
+		if err := ensureCaddyfile(&cfg); err != nil {
+			printFail("Caddy", "could not write Caddyfile", err.Error())
+			return 1
+		}
+		if err := caddy.Validate(cfg.Caddyfile, cfg.LanIP); err != nil {
+			printFail("Caddy", "config invalid", firstLine(err.Error())+"\nFix the Caddyfile or rerun with --lan-ip <LAN IPv4>: "+cfg.Caddyfile)
+			return 1
+		}
 	}
 
 	cfg.Initialized = true
@@ -97,7 +121,9 @@ func runSetup(lanIP string, port int, lanPort int, resetPassword bool) int {
 		printFail("Config", "could not save config", err.Error())
 		return 1
 	}
-	printOK("Caddy", "config written")
+	if lanEnabled {
+		printOK("Caddy", "config written")
+	}
 
 	info, err := tailscale.SelfStatus()
 	if err != nil || info.BackendState != "Running" {

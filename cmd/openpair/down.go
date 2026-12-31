@@ -41,7 +41,7 @@ func runDown() int {
 	_ = os.Remove(pidPath)
 	supervisor.KillOrphans(cfg)
 
-	// Caddy
+	// Caddy (also stop a stale instance left from before LAN was disabled)
 	if cfg.LanIP != "" {
 		caddyAddr := net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))
 		if supervisor.WaitTCPClosed(caddyAddr, 3*time.Second) {
@@ -50,8 +50,6 @@ func runDown() int {
 			printFail("Caddy", "still listening on "+caddyAddr, "Stop whatever is using that port, then rerun: openpair down")
 			failed = true
 		}
-	} else {
-		printOK("Caddy", "stopped")
 	}
 
 	// Tailscale serve (scoped: only if it points at our OpenCode port).

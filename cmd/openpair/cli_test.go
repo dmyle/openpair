@@ -131,6 +131,27 @@ func TestEnsureCaddyfileLeavesCustomPathAlone(t *testing.T) {
 	}
 }
 
+func TestLanChoice(t *testing.T) {
+	cases := []struct {
+		name    string
+		current bool
+		set     bool
+		flag    bool
+		want    bool
+	}{
+		{name: "fresh without flag stays off", current: false, set: false, flag: false, want: false},
+		{name: "fresh with --lan turns on", current: false, set: true, flag: true, want: true},
+		{name: "enabled stays on without flag", current: true, set: false, flag: false, want: true},
+		{name: "enabled with --lan=false turns off", current: true, set: true, flag: false, want: false},
+	}
+	for _, tc := range cases {
+		cfg := config.Config{LanEnabled: tc.current}
+		if got := lanChoice(cfg, tc.set, tc.flag); got != tc.want {
+			t.Fatalf("%s: lanChoice = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestResolveLanIPPrefersOverride(t *testing.T) {
 	got, err := resolveLanIPPreferCurrent(" 192.0.2.10 ", "192.0.2.20")
 	if err != nil {
