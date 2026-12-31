@@ -1,64 +1,47 @@
-# Safe openpair demo: shows how the commands are used without running setup/up/down.
-# Requires `vhs` and a built binary at bin/openpair.
-# Generate with: vhs docs/demo.tape
+# Records the openpair flow. This REALLY runs setup, up, status, pair, cert and down.
+# From the repo root: vhs docs/demo.tape
 
 Output docs/screenshots/demo.gif
-Set FontSize 22
-Set Width 1120
-Set Height 700
-Set Theme "Dracula"
-Set Padding 28
-Set Shell bash
-Set TypingSpeed 50ms
 
 Require bin/openpair
 
-Type "clear"
-Enter
-Sleep 400ms
+Set Shell bash
+Set FontSize 22
+Set Width 1120
+Set Height 900
+Set Padding 28
+Set TypingSpeed 60ms
 
-Type "# openpair securely connects OpenCode Mobile to your desktop"
-Enter
-Sleep 700ms
+# Everforest Dark (medium)
+Set Theme { "name": "Everforest", "background": "#2d353b", "foreground": "#d3c6aa", "cursor": "#d3c6aa", "selection": "#543a48", "black": "#475258", "red": "#e67e80", "green": "#a7c080", "yellow": "#dbbc7f", "blue": "#7fbbb3", "magenta": "#d699b6", "cyan": "#83c092", "white": "#d3c6aa", "brightBlack": "#859289", "brightRed": "#e67e80", "brightGreen": "#a7c080", "brightYellow": "#dbbc7f", "brightBlue": "#7fbbb3", "brightMagenta": "#d699b6", "brightCyan": "#83c092", "brightWhite": "#d3c6aa" }
 
-Type "# 1. Configure once"
+# Set up the shell off camera
+Hide
+Type "export PATH=$PWD/bin:$PATH && clear"
 Enter
-Type "bin/openpair setup --help"
-Enter
-Sleep 2s
+Show
 
-Type "# 2. Start everything in the background"
+Type "openpair"
 Enter
-Type "bin/openpair up --help"
-Enter
-Sleep 2s
+Sleep 6s
+Ctrl+L
 
-Type "# 3. Pair your phone"
+Type "openpair setup"
 Enter
-Type "bin/openpair pair --help"
-Enter
-Sleep 2s
+Sleep 6s
+Ctrl+L
 
-Type "# 4. Check what is running"
+Type "openpair up"
 Enter
-Type "bin/openpair status"
-Enter
-Sleep 2s
+Sleep 6s
+Ctrl+L
 
-Type "# 5. Stop everything when you are done"
+Type "openpair pair"
 Enter
-Type "bin/openpair down --help"
-Enter
-Sleep 2s
+Sleep 6s
+Ctrl+L
 
-Type "# Optional: remove openpair files completely"
+Type "openpair down"
 Enter
-Type "bin/openpair cleanup --help"
-Enter
-Sleep 2s
-
-Type "# LAN-only: trust the local certificate once"
-Enter
-Type "bin/openpair cert --help"
-Enter
-Sleep 2s
+Sleep 6s
+Ctrl+L

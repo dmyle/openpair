@@ -19,6 +19,10 @@ No Funnel, no public internet. Secure by default:
 
 This is essentially automating a secure tunnel from your PC to your phone: TLS on the LAN, and `tailscale serve` for tailnet-only access.
 
+## Demo
+
+![openpair terminal walkthrough](docs/screenshots/demo.gif)
+
 ## Install
 
 With Go 1.24+:
@@ -26,8 +30,6 @@ With Go 1.24+:
 ```sh
 go install github.com/dmyle/openpair/cmd/openpair@latest
 ```
-
-Make sure `$(go env GOPATH)/bin` is in your `PATH`.
 
 Or from source:
 
@@ -103,22 +105,6 @@ Example status:
 Started      2026-12-31 15:04:13 PST
 Running for  52m58s
 ```
-
-## Demo
-
-A safe terminal walkthrough is available as a VHS tape. It only shows help and status output; it does not run `setup`, `up`, `down`, or `cleanup`.
-
-![openpair terminal walkthrough](docs/screenshots/demo.gif)
-
-To regenerate it:
-
-```sh
-go install github.com/charmbracelet/vhs@latest
-make build
-vhs docs/demo.tape
-```
-
-The generated GIF is written to `docs/screenshots/demo.gif`.
 
 ## LAN instead of Tailscale
 
