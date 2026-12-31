@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/dmyle/openpair/internal/config"
+	"github.com/dmyle/openpair/internal/supervisor"
 	"github.com/dmyle/openpair/internal/tailscale"
 	"github.com/urfave/cli/v2"
 )
@@ -36,6 +38,7 @@ func runStatus(verbose bool) int {
 		return 1
 	}
 	allUp := printComponentLines(cfg)
+	printRuntimeLines()
 	if verbose {
 		printVerboseStatus(cfg)
 	}
@@ -45,6 +48,37 @@ func runStatus(verbose bool) int {
 		return 1
 	}
 	return 0
+}
+
+func printRuntimeLines() {
+	pidPath, _ := config.PIDPath()
+	pid := supervisor.ReadManagedPID(pidPath, "__supervise")
+	if pid <= 0 {
+		return
+	}
+	started, ok := supervisor.ProcessStartTime(pid)
+	if !ok {
+		return
+	}
+	fmt.Println()
+	fmt.Printf("%-13s%s\n", "Started", started.Format("2006-01-02 15:04:05 MST"))
+	fmt.Printf("%-13s%s\n", "Running for", formatDuration(time.Since(started)))
+}
+
+func formatDuration(d time.Duration) string {
+	if d < 0 {
+		d = 0
+	}
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm%ds", int(d.Minutes()), int(d.Seconds())%60)
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh%dm", int(d.Hours()), int(d.Minutes())%60)
+	default:
+		return fmt.Sprintf("%dd%dh", int(d.Hours()/24), int(d.Hours())%24)
+	}
 }
 
 func printVerboseStatus(cfg config.Config) {

@@ -1,6 +1,6 @@
 # openpair
 
-Use [OpenCode Mobile](https://opencode.ai/mobile) with your desktop OpenCode, over Tailscale or your LAN. Linux only.
+Use [OpenCode Mobile](https://opencode.ai/mobile) securely with your desktop OpenCode, over Tailscale or your LAN. Linux only.
 
 ## Why openpair
 
@@ -85,13 +85,24 @@ You should see the desktop and the phone listed. `openpair pair` (Tailscale) onl
 bin/openpair setup   # once: configure OpenCode, Caddy, check Tailscale
 bin/openpair up      # start everything in the background
 bin/openpair pair    # scan the QR with OpenCode mobile
-bin/openpair status  # see what's running
+bin/openpair status  # see what's running, when it started, and how long
 bin/openpair down    # stop everything
 ```
 
 `up` starts Caddy and `tailscale serve` in the background (and starts the OpenCode service if it is stopped), then returns to your shell. Running `up` again says `Already running`; if the LAN IP changed or something died, it restarts. `down` stops Caddy, Tailscale serve, the OpenCode service and the certificate server.
 
 `pair` uses Tailscale by default, so your phone needs to be on the same tailnet. Pairing QRs are one-time links that expire in 5 minutes.
+
+Example status:
+
+```text
+✓ OpenCode     running on 127.0.0.1:4096
+✓ Caddy        https://192.168.1.21:8443
+✓ Tailscale    https://your-machine.your-tailnet.ts.net
+
+Started      2026-12-31 15:04:13 PST
+Running for  52m58s
+```
 
 ## LAN instead of Tailscale
 
@@ -113,7 +124,7 @@ Some Android apps reject user-installed CAs. If OpenCode does, use Tailscale ins
 | `setup` | Configure once. `--reset-password` signs out all paired phones |
 | `up` | Start everything in the background |
 | `pair` | Show a pairing QR. `--target ts` (default) or `lan`; `--link` also prints the link |
-| `status` | Show what's running. `--verbose` shows paths, config and raw serve status |
+| `status` | Show what's running, when it started, and how long. `--verbose` shows paths, config and raw serve status |
 | `down` | Stop everything, including the OpenCode service and certificate server |
 | `cleanup` | Stop everything and remove the files `openpair` created (`--all` also removes the Caddy local CA) |
 | `cert` | Serve the LAN certificate for 5 minutes and print its SHA-256 fingerprint |

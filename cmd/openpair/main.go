@@ -12,7 +12,7 @@ import (
 func main() {
 	app := &cli.App{
 		Name:  "openpair",
-		Usage: "Use OpenCode on your phone",
+		Usage: "Use OpenCode securely on your phone",
 		Description: "On-demand helper for OpenCode mobile pairing. OpenCode stays on 127.0.0.1. " +
 			"LAN uses Caddy (tls internal). Tailscale uses `tailscale serve` (tailnet-only, no Funnel).",
 		Commands: []*cli.Command{

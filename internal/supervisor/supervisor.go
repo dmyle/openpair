@@ -224,6 +224,55 @@ func MustConfigDir() string {
 	return d
 }
 
+// ProcessStartTime returns when a Linux process started, if that can be determined.
+func ProcessStartTime(pid int) (time.Time, bool) {
+	if pid <= 0 {
+		return time.Time{}, false
+	}
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return time.Time{}, false
+	}
+	// comm may contain spaces or parentheses, so parse the fields after the final ')'.
+	idx := strings.LastIndex(string(data), ")")
+	if idx < 0 || idx+2 > len(data) {
+		return time.Time{}, false
+	}
+	fields := strings.Fields(string(data[idx+2:]))
+	// After comm, field 0 is state and field 19 is starttime (field 22 in proc(5)).
+	if len(fields) < 20 {
+		return time.Time{}, false
+	}
+	ticks, err := strconv.ParseUint(fields[19], 10, 64)
+	if err != nil {
+		return time.Time{}, false
+	}
+	boot := bootTime()
+	if boot.IsZero() {
+		return time.Time{}, false
+	}
+	start := boot.Add(time.Duration(float64(ticks) / 100 * float64(time.Second)))
+	return start, true
+}
+
+func bootTime() time.Time {
+	data, err := os.ReadFile("/proc/stat")
+	if err != nil {
+		return time.Time{}
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if !strings.HasPrefix(line, "btime ") {
+			continue
+		}
+		seconds, err := strconv.ParseInt(strings.TrimSpace(strings.TrimPrefix(line, "btime ")), 10, 64)
+		if err != nil {
+			return time.Time{}
+		}
+		return time.Unix(seconds, 0)
+	}
+	return time.Time{}
+}
+
 // RunSuperviseChild runs the supervisor child process and reports readiness over fd 3.
 func RunSuperviseChild() error {
 	lp := filepath.Join(MustConfigDir(), "openpair.log")

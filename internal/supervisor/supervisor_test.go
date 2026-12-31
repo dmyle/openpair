@@ -178,3 +178,20 @@ func TestKillOrphansMatchesOurTailscaleServe(t *testing.T) {
 func configForTest(caddyfile string, opencodePort int) config.Config {
 	return config.Config{Caddyfile: caddyfile, OpenCodePort: opencodePort}
 }
+
+func TestProcessStartTime(t *testing.T) {
+	start, ok := ProcessStartTime(os.Getpid())
+	if !ok {
+		t.Fatal("ProcessStartTime could not read the current test process")
+	}
+	now := time.Now()
+	if start.After(now.Add(time.Minute)) {
+		t.Fatalf("process start is in the future: %v", start)
+	}
+	if start.Before(now.Add(-24 * time.Hour)) {
+		t.Fatalf("process start is implausibly old: %v", start)
+	}
+	if _, ok := ProcessStartTime(-1); ok {
+		t.Fatal("ProcessStartTime accepted an invalid PID")
+	}
+}
