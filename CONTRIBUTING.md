@@ -25,6 +25,7 @@ make clean    # rm -rf bin
 | `up.go` | `runUp`, live checks, up footer, ensure OpenCode running |
 | `status.go` | `runStatus`, `--verbose` details |
 | `down.go` | `runDown` (stops cert server, proxies, OpenCode) |
+| `cleanup.go` | `runCleanup` (stops services and removes openpair files) |
 | `pair.go` | `runPair`, link extraction, URLs |
 | `cert.go` + `cert.html` | cert server, fingerprint, embedded install page, `--out` |
 | `supervise.go` | background supervisor, spawn/readiness pipe, PID/log/process helpers, failure parsing |

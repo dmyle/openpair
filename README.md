@@ -115,6 +115,7 @@ Some Android apps reject user-installed CAs. If OpenCode does, use Tailscale ins
 | `pair` | Show a pairing QR. `--target ts` (default) or `lan`; `--link` also prints the link |
 | `status` | Show what's running. `--verbose` shows paths, config and raw serve status |
 | `down` | Stop everything, including the OpenCode service and certificate server |
+| `cleanup` | Stop everything and remove the files `openpair` created (`--all` also removes the Caddy local CA) |
 | `cert` | Serve the LAN certificate for 5 minutes and print its SHA-256 fingerprint |
 
 Useful flags:

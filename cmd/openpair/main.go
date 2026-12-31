@@ -19,6 +19,7 @@ func main() {
 			pairCommand(),
 			statusCommand(),
 			downCommand(),
+			cleanupCommand(),
 			certCommand(),
 			superviseCommand(),
 			certServeCommand(),
