@@ -27,8 +27,7 @@ make clean    # rm -rf bin
 | `down.go` | `runDown` (stops cert server, proxies, OpenCode) |
 | `cleanup.go` | `runCleanup` (stops services and removes openpair files) |
 | `pair.go` | `runPair`, link extraction, URLs |
-| `cert.go` + `cert.html` | cert server, fingerprint, embedded install page, `--out` |
-| `supervise.go` | background supervisor, spawn/readiness pipe, PID/log/process helpers, failure parsing |
+| `cert.go` | `runCert`, `runCertChild`, fingerprint, state, `stopCertServer`, `--out` |
 | `output.go` | `✓`/`✗`, QR drawing, shared live status lines |
 
 ### `internal/`
@@ -40,6 +39,8 @@ make clean    # rm -rf bin
 | `opencode` | service `set/start/stop/status`, `pair --url` capture (password redaction) |
 | `tailscale` | self status, Serve capability, operator check, `serve` command capture, JSON target parsing, scoped `Clear` |
 | `netinfo` | LAN IPv4 detection (skips Tailscale/virtual interfaces), Tailscale DNS name |
+| `supervisor` | spawn/readiness pipe, PID files and process checks, background supervisor for `up` |
+| `certserver` | HTTP handler and embedded `cert.html` install page |
 
 ## Design notes
 
