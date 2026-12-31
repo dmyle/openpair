@@ -178,12 +178,18 @@ Transitive dependencies pulled in by `urfave/cli/v2`:
 
 ## Project structure
 
-The CLI owns user-facing commands and output; the internal packages own the work and return errors.
+`cmd/` handles commands and output. `internal/` does the work and returns errors.
 
-- `cmd/openpair/` — CLI commands, flags, output helpers, and hidden background entry points.
-- `internal/supervisor/` — background supervision, process/PID helpers, readiness reporting.
-- `internal/certserver/` — LAN CA download page.
-- `internal/caddy/`, `internal/tailscale/`, `internal/opencode/`, `internal/config/`, `internal/netinfo/` — wrappers and helpers around the tools and state `openpair` coordinates.
+| Path | Responsibility |
+|---|---|
+| `cmd/openpair/` | Commands, flags, output and hidden background commands |
+| `internal/supervisor/` | Background processes, PID files and readiness |
+| `internal/certserver/` | LAN certificate download page |
+| `internal/caddy/` | Running and validating Caddy |
+| `internal/tailscale/` | Status and Serve |
+| `internal/opencode/` | OpenCode service and pairing |
+| `internal/config/` | Saved settings and state paths |
+| `internal/netinfo/` | LAN IP detection |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture and testing details.
 
