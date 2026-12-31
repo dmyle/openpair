@@ -42,6 +42,7 @@ Run `make fmt && make vet && make test && make build` after code changes. Automa
 - **Tailscale serve is scoped.** Never use `tailscale serve reset`. `tailscale.Clear` only turns off `https:443` when it points at our OpenCode port; foreign configs are left untouched and reported.
 - **`setup` is configure-only.** It does not start proxies and never shows QRs.
 - **Cert binds the LAN IP only** (never `*`), prints the CA fingerprint, and runs in the background with a 5-minute timer by default.
+- **`cert --rotate` is rename-only and never stops OpenCode.** It backs up Caddy's local authority/leaf storage to `.pre-rotate-` names (no deletion), refuses while a Caddy openpair didn't start may share the default data dir, requires `--yes` when stdin is not a terminal, and restores the backup on failure.
 - **Output format.** `✓`/`✗` status lines, at most one next step. Use `printOK`/`printFail`; child process logs go to `~/.config/openpair/openpair.log`.
 - **Linux-only** pieces (`/proc`, Caddy data path, POSIX signals) are assumed.
 

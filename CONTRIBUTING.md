@@ -28,7 +28,7 @@ make clean    # rm -rf bin
 | `down.go` | `runDown` (stops cert server, proxies, OpenCode) |
 | `cleanup.go` | `runCleanup` (stops services and removes openpair files) |
 | `pair.go` | `runPair`, link extraction, URLs |
-| `cert.go` | `runCert`, `runCertChild`, fingerprint, state, `stopCertServer`, `--out` |
+| `cert.go` | `runCert`, `runCertChild`, fingerprint, state, `stopCertServer`, `--out`, `runCertRotate` (`--rotate`) |
 | `output.go` | `✓`/`✗`, QR drawing, shared live status lines |
 
 ### `internal/`
@@ -36,11 +36,11 @@ make clean    # rm -rf bin
 | Package | Purpose |
 |---|---|
 | `config` | `~/.config/openpair/config.json`, state dir, PID path |
-| `caddy` | run/validate Caddy with the generated Caddyfile |
+| `caddy` | run/validate Caddy with the generated Caddyfile; local CA data dir and `--rotate` storage backups |
 | `opencode` | service `set/start/stop/status`, `pair --url` capture (password redaction) |
 | `tailscale` | self status, Serve capability, operator check, `serve` command capture, JSON target parsing, scoped `Clear` |
 | `netinfo` | LAN IPv4 detection (skips Tailscale/virtual interfaces), Tailscale DNS name |
-| `supervisor` | spawn/readiness pipe, PID files and process checks, background supervisor for `up` |
+| `supervisor` | spawn/readiness pipe, PID files and process checks, foreign-Caddy detection, background supervisor for `up` |
 | `certserver` | HTTP handler and embedded `cert.html` install page |
 
 ## Design notes
@@ -52,11 +52,12 @@ make clean    # rm -rf bin
 - **Tailscale safety.** `tailscale.Clear` only runs `--https=443 off` when every `https:443` handler proxies to our OpenCode port; foreign/mixed configs are left untouched and reported. `up` refuses existing serve config; `serve reset` is never run.
 - **Setup is configure-only.** It writes OpenCode bind/port/password (password generated with `rand.Text()`, never stored/printed), writes/validates the Caddyfile, saves config, and checks Tailscale prerequisites. `up` starts OpenCode if needed.
 - **Down stops everything.** Caddy, Tailscale serve (scoped), OpenCode (`opencode service stop`), and the background cert server. Each result is verified; failures don't skip later steps.
-- **Linux-only pieces.** `/proc` inspection for PID validation/orphan cleanup and the Caddy CA path (`~/.local/share/caddy/pki/authorities/local/root.crt`).
+- **CA rotation is rename-only and refuses strangers.** `cert --rotate` renames Caddy's local authority/leaf storage (`pki/authorities/local`, `certificates/local`) to timestamped `.pre-rotate-` backups instead of deleting, refuses when a Caddy openpair didn't start may share the default data dir, requires `--yes` on non-interactive stdin, never stops the OpenCode service, and restores the backups if the stack fails to come back.
+- **Linux-only pieces.** `/proc` inspection for PID validation/orphan cleanup/foreign-Caddy detection and the Caddy CA path (`~/.local/share/caddy/pki/authorities/local/root.crt`, honoring `XDG_DATA_HOME`).
 
 ## Testing
 
-Focused unit tests cover config persistence, supervisor readiness/PID/orphan behavior, Tailscale serve scoping, certserver HTTP behavior, LAN IP helpers, and important CLI helpers:
+Focused unit tests cover config persistence, supervisor readiness/PID/orphan/foreign-Caddy behavior, Tailscale serve scoping, certserver HTTP behavior, CA rotation primitives, LAN IP helpers, and important CLI helpers:
 
 ```sh
 make test

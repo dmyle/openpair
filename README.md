@@ -117,6 +117,18 @@ bin/openpair pair --target lan    # show the LAN pairing QR
 
 Some Android apps reject user-installed CAs. If OpenCode does, use Tailscale instead.
 
+### Rotating the CA
+
+Replace the Caddy local CA when its key may have leaked or you want a fresh one:
+
+```sh
+bin/openpair cert --rotate            # confirm in the terminal, then re-opens the download page
+bin/openpair cert --rotate --yes      # skip the prompt (required when stdin is not a terminal)
+bin/openpair cert --rotate --yes --no-serve
+```
+
+Rotation briefly stops the openpair background stack (Caddy + Tailscale serve — **never the OpenCode service**), renames the old CA storage to timestamped `.pre-rotate-*` backups next to the originals, and lets Caddy create a new CA on the next `up`. Unless `--no-serve` is given, the cert download page re-opens so your phone can install the new CA — compare the new fingerprint before trusting it. If a Caddy that `openpair` did not start is running, rotation refuses rather than risk touching shared storage. Nothing is deleted: the old CA stays as a backup until you remove it yourself.
+
 ## Commands
 
 | Command | What it does |
@@ -127,7 +139,7 @@ Some Android apps reject user-installed CAs. If OpenCode does, use Tailscale ins
 | `status` | Show what's running, when it started, and how long. `--verbose` shows paths, config and raw serve status |
 | `down` | Stop everything, including the OpenCode service and certificate server |
 | `cleanup` | Stop everything and remove the files `openpair` created (`--all` also removes the Caddy local CA) |
-| `cert` | Serve the LAN certificate for 5 minutes and print its SHA-256 fingerprint |
+| `cert` | Serve the LAN certificate for 5 minutes and print its SHA-256 fingerprint. `--rotate` replaces the local CA |
 
 Useful flags:
 
@@ -137,11 +149,12 @@ bin/openpair up    [--lan-ip IP]
 bin/openpair pair  [--target ts|lan] [--lan-ip IP] [--link]
 bin/openpair status [--verbose]
 bin/openpair cert  [--listen :8444] [--timeout 5m] [--no-qr] [--lan-ip IP] [--out FILE]
+                   [--rotate] [--yes] [--no-serve]
 ```
 
 Run `openpair <command> --help` for details.
 
-`status` exits non-zero if anything is down. `cert --out ./caddy-local-ca.crt` exports the CA file without starting the web server.
+`status` exits non-zero if anything is down. `cert --out ./caddy-local-ca.crt` exports the CA file without starting the web server. `--rotate` is mutually exclusive with `--out`.
 
 ## Troubleshooting
 
@@ -152,6 +165,7 @@ Run `openpair <command> --help` for details.
 | Existing serve config | Check `tailscale serve status` and remove what you don't need |
 | Phone can't reach the LAN address | Same Wi-Fi and same band; disable AP/client isolation on the router. Check for guest SSID isolation |
 | LAN IP changed | Run `up` again (it restarts automatically), then `pair` again |
+| `cert --rotate` says another Caddy may share Caddy's data | Stop the other Caddy (check `pgrep caddy`), then rerun |
 | Anything else | See `~/.config/openpair/openpair.log` |
 
 ## Security
@@ -161,6 +175,7 @@ Run `openpair <command> --help` for details.
 - Tailscale access is limited to your tailnet. Funnel is never used.
 - `openpair` doesn't store or print the OpenCode password. It is briefly visible in the process list during `setup`.
 - `openpair down` never touches a Tailscale serve config that wasn't created by `openpair`.
+- `cert --rotate` only renames Caddy's local CA storage to `.pre-rotate-*` backups; it never deletes CA data and never stops the OpenCode service.
 
 ## Libraries
 
