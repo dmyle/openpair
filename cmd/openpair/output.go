@@ -1,3 +1,5 @@
+// output.go contains shared CLI formatting and QR rendering helpers.
+
 package main
 
 import (

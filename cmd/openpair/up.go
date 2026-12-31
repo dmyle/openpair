@@ -1,3 +1,5 @@
+// upCommand: start OpenCode (if needed), Caddy, and Tailscale serve in the background.
+
 package main
 
 import (

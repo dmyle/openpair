@@ -1,3 +1,5 @@
+// certCommand: install the LAN certificate via a temporary download page or CA export.
+
 package main
 
 import (

@@ -1,3 +1,5 @@
+// pairCommand: generate a one-time pairing link and render it as a QR.
+
 package main
 
 import (

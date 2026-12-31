@@ -1,3 +1,5 @@
+// downCommand: stop the background supervisor, proxies, cert server, and OpenCode service.
+
 package main
 
 import (

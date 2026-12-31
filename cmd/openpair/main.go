@@ -1,3 +1,5 @@
+// main.go defines the openpair CLI and wires the command constructors together.
+
 package main
 
 import (

@@ -1,3 +1,5 @@
+// cleanupCommand: stop everything and remove the files openpair created.
+
 package main
 
 import (

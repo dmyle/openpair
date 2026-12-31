@@ -1,3 +1,5 @@
+// setupCommand: configure OpenCode, Caddy, and Tailscale prerequisites without starting anything.
+
 package main
 
 import (

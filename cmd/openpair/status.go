@@ -1,3 +1,5 @@
+// statusCommand: show live status of OpenCode, Caddy, and Tailscale serve.
+
 package main
 
 import (
