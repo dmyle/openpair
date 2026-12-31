@@ -1,0 +1,64 @@
+# Contributing to openpair
+
+Linux only. Go 1.24+ plus `opencode`, `caddy`, and `tailscale` for manual testing.
+
+Agent-specific rules live in [AGENTS.md](AGENTS.md).
+
+## Build and checks
+
+```sh
+make build    # go build -o bin/openpair ./cmd/openpair
+make vet      # go vet ./...
+make fmt      # gofmt -w cmd internal
+make install  # go install ./cmd/openpair
+make clean    # rm -rf bin
+```
+
+## Project layout
+
+### `cmd/openpair/`
+
+| File | Contents |
+|---|---|
+| `main.go` | CLI definitions (help text, flags, hidden commands) |
+| `setup.go` | `runSetup`, OpenCode bind, Caddyfile, LAN IP resolution |
+| `up.go` | `runUp`, live checks, up footer, ensure OpenCode running |
+| `status.go` | `runStatus`, `--verbose` details |
+| `down.go` | `runDown` (stops cert server, proxies, OpenCode) |
+| `pair.go` | `runPair`, link extraction, URLs |
+| `cert.go` + `cert.html` | cert server, fingerprint, embedded install page, `--out` |
+| `supervise.go` | background supervisor, spawn/readiness pipe, PID/log/process helpers, failure parsing |
+| `output.go` | `✓`/`✗`, QR drawing, shared live status lines |
+
+### `internal/`
+
+| Package | Purpose |
+|---|---|
+| `config` | `~/.config/openpair/config.json`, state dir, PID path |
+| `caddy` | run/validate Caddy with the generated Caddyfile |
+| `opencode` | service `set/start/stop/status`, `pair --url` capture (password redaction) |
+| `tailscale` | self status, Serve capability, operator check, `serve` command capture, JSON target parsing, scoped `Clear` |
+| `netinfo` | LAN IPv4 detection (skips Tailscale/virtual interfaces), Tailscale DNS name |
+
+## Design notes
+
+- **OpenCode stays on `127.0.0.1`.** Caddy binds only the LAN IP (`tls internal`); Tailscale uses `tailscale serve` (tailnet-only, no Funnel, no `--bg`).
+- **Non-blocking commands.** `up` spawns a detached `__supervise` child with a readiness pipe; `supervise` owns Caddy and `tailscale serve` and shuts them down on `SIGTERM`/child exit. `up` returns once both are verified ready.
+- **Real checks only.** `status`, `up`, and `pair` dial ports / read `tailscale serve status --json`; nothing is inferred from config.
+- **Up reuse/restart.** A second `up` verifies all three components are live and the LAN IP matches; otherwise it stops the old supervisor/proxies and starts fresh. OpenCode is not restarted in that path.
+- **Tailscale safety.** `tailscale.Clear` only runs `--https=443 off` when every `https:443` handler proxies to our OpenCode port; foreign/mixed configs are left untouched and reported. `up` refuses existing serve config; `serve reset` is never run.
+- **Setup is configure-only.** It writes OpenCode bind/port/password (password generated with `rand.Text()`, never stored/printed), writes/validates the Caddyfile, saves config, and checks Tailscale prerequisites. `up` starts OpenCode if needed.
+- **Down stops everything.** Caddy, Tailscale serve (scoped), OpenCode (`opencode service stop`), and the background cert server. Each result is verified; failures don't skip later steps.
+- **Linux-only pieces.** `/proc` inspection for PID validation/orphan cleanup and the Caddy CA path (`~/.local/share/caddy/pki/authorities/local/root.crt`).
+
+## Testing
+
+There are no automated tests; verification is manual. Be careful not to disrupt your live environment:
+
+- `openpair status` / `status --verbose` are read-only and safe against the real config.
+- `down` stops the live OpenCode service (including the server running this session). Test it in isolation instead:
+  - use a temp `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`;
+  - put a stub `opencode` first in `PATH` that manages a dummy listener on an alternate port (e.g. `18096`);
+  - use alternate ports (`--port 18096 --lan-port 18443`, cert `:18444`);
+  - real `caddy` and `tailscale` can still be used for the proxy path, but only when you don't have another serve config active.
+- Useful end-to-end sequence: `setup` → `status` (all ✗) → `up` → `status` (all ✓) → `up` again (`Already running`, one Caddy) → `pair --target ts|lan --link` → `cert` → `down` → `status` (all ✗) and confirm `pgrep caddy` / `tailscale serve status` are empty.

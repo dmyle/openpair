@@ -1,0 +1,51 @@
+# AGENTS.md — openpair
+
+Instructions for coding agents working in this repository.
+
+## What this is
+
+`openpair` is an on-demand helper for pairing **OpenCode Mobile** with the desktop OpenCode service:
+
+- OpenCode always stays on `127.0.0.1` (managed by `opencode service`).
+- LAN path: Caddy HTTPS (`tls internal`) on `<LAN IP>:8443` -> `127.0.0.1:<OpenCode port>`.
+- Tailscale path: `tailscale serve` (tailnet-only, no Funnel, no `--bg`) -> the same local port.
+- Commands are non-blocking: `up`, `down`, and `cert` run work in the background and return.
+
+## Build and verify
+
+```sh
+make build    # builds ./bin/openpair
+make vet      # go vet ./...
+make fmt      # gofmt -w cmd internal
+make install  # go install ./cmd/openpair
+make clean    # rm -rf bin
+```
+
+Run `make fmt && make vet && make build` after code changes. There are no automated tests; verification is manual.
+
+## Layout
+
+- `cmd/openpair/` is for the CLI: one file per user command (`setup`, `up`, `status`, `down`, `pair`, `cert`), plus `main.go` for command definitions and `output.go` for shared `✓`/`✗` and QR output.
+- Everything else lives in `internal/` and returns errors instead of printing.
+- Keep the tree lean: don't copy it here verbatim; treat the layout as a rule, not a checklist.
+
+## Design rules (do not break)
+
+- **OpenCode is never restarted by `up`.** `setup` only calls `opencode service set` when the bind/port actually differs. `up` starts the service only if it is not reachable.
+- **`down` stops everything by design**, including the OpenCode service and the background cert server. Each stop is verified and failures don't skip later steps.
+- **`up` is non-blocking.** It spawns a detached `__supervise` child that owns Caddy and `tailscale serve`; the foreground command returns once both are verified ready.
+- **Status checks are real.** Check TCP ports and `tailscale serve status --json`; never infer state from the config file.
+- **Tailscale serve is scoped.** Never use `tailscale serve reset`. `tailscale.Clear` only turns off `https:443` when it points at our OpenCode port; foreign configs are left untouched and reported.
+- **`setup` is configure-only.** It does not start proxies and never shows QRs.
+- **Cert binds the LAN IP only** (never `*`), prints the CA fingerprint, and runs in the background with a 5-minute timer by default.
+- **Output format.** `✓`/`✗` status lines, at most one next step. Use `printOK`/`printFail`; child process logs go to `~/.config/openpair/openpair.log`.
+- **Linux-only** pieces (`/proc`, Caddy data path, POSIX signals) are assumed.
+
+## Safety when testing
+
+The user's live environment matters:
+
+- Do **not** run `openpair down` against the real config unless the user explicitly asks — it stops the live OpenCode service (and can end an OpenCode session running on it).
+- Do **not** call `opencode service set`/`restart`/`stop` against the live service during testing.
+- For end-to-end tests, use a temporary `HOME`, `XDG_CONFIG_HOME`, and `XDG_STATE_HOME`, put a stub `opencode` first in `PATH`, and use alternate ports (e.g. `--port 18096 --lan-port 18443`, cert `:18444`).
+- `status` and `status --verbose` are read-only and safe against the real config.

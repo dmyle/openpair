@@ -1,0 +1,87 @@
+package main
+
+import (
+	"net"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/dmyle/openpair/internal/config"
+	"github.com/dmyle/openpair/internal/opencode"
+	"github.com/dmyle/openpair/internal/tailscale"
+)
+
+func runDown() int {
+	cfg, err := config.Load()
+	if err != nil {
+		cfg = config.Default()
+	}
+	failed := false
+
+	_, certWasRunning, certErr := stopCertServer()
+
+	pidPath, _ := config.PIDPath()
+	if pid := readManagedPID(pidPath, "__supervise"); pid > 0 {
+		stopSupervisor(pid, 5*time.Second)
+	}
+	_ = os.Remove(pidPath)
+	killOrphans(cfg)
+
+	// Caddy
+	if cfg.LanIP != "" {
+		caddyAddr := net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))
+		if waitTCPClosed(caddyAddr, 3*time.Second) {
+			printOK("Caddy", "stopped")
+		} else {
+			printFail("Caddy", "still listening on "+caddyAddr, "Stop whatever is using that port, then rerun: openpair down")
+			failed = true
+		}
+	} else {
+		printOK("Caddy", "stopped")
+	}
+
+	// Tailscale serve (scoped: only if it points at our OpenCode port).
+	if err := tailscale.Clear(cfg.OpenCodePort); err != nil {
+		printFail("Tailscale", err.Error(), "Check: tailscale serve status")
+		failed = true
+	} else if _, serving, err := tailscale.ServeHost(cfg.OpenCodePort); err != nil {
+		printFail("Tailscale", firstLine(err.Error()), "Check: tailscale serve status")
+		failed = true
+	} else if serving {
+		printFail("Tailscale", "still serving", "Clear it manually: tailscale serve --https=443 off")
+		failed = true
+	} else {
+		printOK("Tailscale", "serve off")
+	}
+
+	// OpenCode service
+	ocAddr := net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.OpenCodePort))
+	var stopErr error
+	if tcpReachable(ocAddr) {
+		stopErr = opencode.ServiceStop()
+	}
+	if waitTCPClosed(ocAddr, 5*time.Second) {
+		printOK("OpenCode", "stopped")
+	} else {
+		fix := "Run: opencode service stop"
+		if stopErr != nil {
+			fix = firstLine(stopErr.Error())
+		}
+		printFail("OpenCode", "still running on "+ocAddr, fix)
+		failed = true
+	}
+
+	if certWasRunning {
+		if certErr != nil {
+			printFail("Cert server", certErr.Error(), "Wait for its timer or stop it manually.")
+			failed = true
+		} else {
+			printOK("Cert server", "stopped")
+		}
+	}
+
+	if failed {
+		return 1
+	}
+	return 0
+}

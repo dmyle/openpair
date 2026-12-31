@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>openpair - Install Caddy CA</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px; margin: 24px auto; padding: 0 16px; line-height: 1.45; color: #111; }
+    .card { border: 1px solid #ddd; border-radius: 10px; padding: 16px; margin: 16px 0; }
+    .btn { display: inline-block; padding: 12px 16px; background: #111; color: #fff; text-decoration: none; border-radius: 8px; font-weight: 600; }
+    code { background: #f5f5f5; padding: 2px 4px; border-radius: 4px; word-break: break-all; }
+    ol { padding-left: 20px; }
+    .warn { background: #fff8e6; border: 1px solid #f0d98a; }
+    .muted { color: #555; font-size: 14px; }
+    img.qr { width: 220px; height: 220px; image-rendering: pixelated; }
+  </style>
+</head>
+<body>
+  <h1>Install Caddy local CA (LAN only)</h1>
+  <p>This certificate lets your phone trust the local HTTPS certificate used by <code>openpair</code> for the LAN URL. It is <strong>not</strong> needed for the Tailscale URL.</p>
+
+  <div class="card">
+    <p><a class="btn" href="/caddy-local-ca.crt" download="caddy-local-ca.crt">Download CA certificate</a></p>
+    <p class="muted">File: <code>caddy-local-ca.crt</code></p>
+    <p><strong>SHA-256 fingerprint:</strong><br><code>{{.Fingerprint}}</code></p>
+    <p class="muted">Check this matches what <code>openpair cert</code> printed before trusting it.</p>
+  </div>
+
+  <div class="card">
+    <h2>Android install steps</h2>
+    <ol>
+      <li>Tap <strong>Download CA certificate</strong> above.</li>
+      <li>Open <strong>Settings</strong> and search for <strong>certificate</strong>.</li>
+      <li>Tap <strong>Install a certificate</strong> &rarr; <strong>CA certificate</strong>.</li>
+      <li>If warned, confirm this is a local CA you trust.</li>
+      <li>Select the downloaded <code>caddy-local-ca.crt</code> file and confirm.</li>
+    </ol>
+    <p class="muted">Menu names vary by Android version/manufacturer (Security &amp; privacy / Encryption &amp; credentials).</p>
+  </div>
+
+  <div class="card">
+    <h2>iPhone install steps</h2>
+    <ol>
+      <li>Open this page in <strong>Safari</strong> and tap <strong>Download CA certificate</strong>.</li>
+      <li>Tap <strong>Allow</strong> when asked to download the configuration profile.</li>
+      <li>Open <strong>Settings</strong> &rarr; <strong>Profile Downloaded</strong> (or <strong>General</strong> &rarr; <strong>VPN &amp; Device Management</strong>) and tap <strong>Install</strong>.</li>
+      <li>Go to <strong>Settings</strong> &rarr; <strong>General</strong> &rarr; <strong>About</strong> &rarr; <strong>Certificate Trust Settings</strong> and enable full trust for this certificate.</li>
+    </ol>
+    <p class="muted">On newer iOS the profile may appear under Settings &rarr; General &rarr; VPN &amp; Device Management after downloading.</p>
+  </div>
+
+  <div class="card warn">
+    <h2>Important</h2>
+    <ul>
+      <li>Install this only if you trust this desktop.</li>
+      <li>Some apps do <strong>not</strong> trust user-installed CAs. If the OpenCode app rejects the LAN URL, use the <strong>Tailscale</strong> QR/path instead.</li>
+      <li>After installing, make sure the stack is running (<code>openpair up</code>) and scan the <strong>LAN</strong> pairing QR from <code>openpair pair --target lan</code>.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>This page</h2>
+    <p class="muted">URL: <code>{{.URL}}</code></p>
+    <img class="qr" src="/qr.png" alt="QR code for this page">
+  </div>
+</body>
+</html>
