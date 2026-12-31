@@ -1,10 +1,10 @@
-# openpair
+# OpenPair
 
 Securely pair [OpenCode Mobile](https://opencode.ai/mobile) with your desktop OpenCode instance over Tailscale or your local network.
 
 Linux only.
 
-## Why openpair?
+## Why OpenPair?
 
 OpenCode Mobile needs a server to connect to. OpenCode's native remote pairing is designed for access from anywhere, which means exposing your server to the internet. LAN access is optional; install Caddy only if you want it.
 
