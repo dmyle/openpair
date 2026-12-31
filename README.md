@@ -46,6 +46,39 @@ make build        # builds ./bin/openpair
   sudo tailscale set --operator=$USER
   ```
 
+## Set up Tailscale first
+
+`openpair` does **not** install or log you into Tailscale. Do this once on both devices:
+
+### 1. Desktop (Linux)
+
+```sh
+# install
+curl -fsSL https://tailscale.com/install.sh | sh
+
+# start and log in
+sudo tailscale up
+
+# allow openpair to run `tailscale serve` without sudo
+sudo tailscale set --operator=$USER
+```
+
+### 2. Phone
+
+- Install **Tailscale** from the App Store or Play Store
+- Sign in with the **same tailnet account** as the desktop
+- Turn the VPN **on**
+
+### 3. Check both devices see each other
+
+On the desktop:
+
+```sh
+tailscale status
+```
+
+You should see the desktop and the phone listed. `openpair pair` (Tailscale) only works when both devices are on the same tailnet.
+
 ## Quick start
 
 ```sh
