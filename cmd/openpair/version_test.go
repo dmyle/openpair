@@ -29,6 +29,15 @@ func TestVersionFrom(t *testing.T) {
 			Main:     debug.Module{Version: "v0.0.0-20261231101310-ca2dd3298f53+dirty"},
 			Settings: commit(false).Settings,
 		}, "dev-2026-12:3b576eb"},
+		{"module install pseudo-version", &debug.BuildInfo{
+			Main: debug.Module{Version: "v0.0.0-20261231102001-e268ecc3ebe6"},
+		}, "dev-2026-12:e268ecc"},
+		{"module install dirty pseudo-version", &debug.BuildInfo{
+			Main: debug.Module{Version: "v0.0.0-20261231102001-e268ecc3ebe6+dirty"},
+		}, "dev-2026-12:e268ecc-dirty"},
+		{"module install incompatible pseudo-version", &debug.BuildInfo{
+			Main: debug.Module{Version: "v2.0.0-20261231102001-e268ecc3ebe6+incompatible"},
+		}, "dev-2026-12:e268ecc"},
 		{"uncommitted changes", commit(true), "dev-2026-12:3b576eb-dirty"},
 		{"no commit info", &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}, "dev"},
 	}
