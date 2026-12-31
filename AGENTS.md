@@ -15,6 +15,8 @@ Instructions for coding agents working in this repository.
 
 ```sh
 make build    # builds ./bin/openpair
+make run help  # builds, then runs ./bin/openpair help
+make run -- setup --lan  # pass flags after -- (or use ARGS="...")
 make vet      # go vet ./...
 make fmt      # gofmt -w cmd internal
 make test     # go test ./...

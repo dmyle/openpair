@@ -8,6 +8,8 @@ Agent-specific rules live in [AGENTS.md](AGENTS.md).
 
 ```sh
 make build    # go build -o bin/openpair ./cmd/openpair
+make run help  # build, then run: ./bin/openpair help
+make run setup  # build, then run: ./bin/openpair setup
 make vet      # go vet ./...
 make fmt      # gofmt -w cmd internal
 make test     # go test ./...
