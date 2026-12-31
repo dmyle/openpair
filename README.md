@@ -240,7 +240,3 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for project layout, architecture notes an
 ## License
 
 MIT. See [LICENSE](LICENSE).
-
-## Author
-
-John Kyle J. Desamparo ([dmyle](https://github.com/dmyle))
