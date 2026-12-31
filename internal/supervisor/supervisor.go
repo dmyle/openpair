@@ -1,4 +1,5 @@
-package main
+// Package supervisor runs and supervises the background openpair processes.
+package supervisor
 
 import (
 	"bytes"
@@ -21,16 +22,26 @@ import (
 	"github.com/dmyle/openpair/internal/tailscale"
 )
 
-type startReport struct {
+// Error carries a label, message and fix from the supervisor to the CLI.
+type Error struct {
+	Label string
+	Msg   string
+	Fix   string
+}
+
+func (e *Error) Error() string { return e.Label + ": " + e.Msg }
+
+// Report is the readiness report sent from a background child to its parent.
+type Report struct {
 	OK    bool   `json:"ok"`
 	Label string `json:"label,omitempty"`
 	Msg   string `json:"msg,omitempty"`
 	Fix   string `json:"fix,omitempty"`
 }
 
-// spawnDetached starts a new-session background copy of this binary with stdout/stderr to logFile
+// SpawnDetached starts a new-session background copy of this binary with stdout/stderr to logFile
 // and a readiness pipe connected to the child's fd 3.
-func spawnDetached(logFile *os.File, args ...string) (*exec.Cmd, *os.File, error) {
+func SpawnDetached(logFile *os.File, args ...string) (*exec.Cmd, *os.File, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, nil, err
@@ -61,10 +72,11 @@ func spawnDetached(logFile *os.File, args ...string) (*exec.Cmd, *os.File, error
 	return cmd, r, nil
 }
 
-func childReporter() func(startReport) {
+// Reporter returns a function that writes one readiness report over fd 3.
+func Reporter() func(Report) {
 	f := os.NewFile(3, "ready-pipe")
 	used := false
-	return func(rep startReport) {
+	return func(rep Report) {
 		if used || f == nil {
 			return
 		}
@@ -74,14 +86,15 @@ func childReporter() func(startReport) {
 	}
 }
 
-func waitStartReport(r *os.File, timeout time.Duration) (startReport, error) {
+// WaitStartReport reads one readiness report from the child's fd 3 pipe.
+func WaitStartReport(r *os.File, timeout time.Duration) (Report, error) {
 	type res struct {
-		rep startReport
+		rep Report
 		err error
 	}
 	ch := make(chan res, 1)
 	go func() {
-		var rep startReport
+		var rep Report
 		err := json.NewDecoder(r).Decode(&rep)
 		_ = r.Close()
 		ch <- res{rep, err}
@@ -91,11 +104,12 @@ func waitStartReport(r *os.File, timeout time.Duration) (startReport, error) {
 		return out.rep, out.err
 	case <-time.After(timeout):
 		_ = r.Close()
-		return startReport{}, fmt.Errorf("timed out waiting for readiness")
+		return Report{}, fmt.Errorf("timed out waiting for readiness")
 	}
 }
 
-func openLogFile() (string, *os.File, error) {
+// OpenLogFile opens (and appends to) the shared openpair log file.
+func OpenLogFile() (string, *os.File, error) {
 	dir, err := config.Dir()
 	if err != nil {
 		return "", nil, err
@@ -132,7 +146,8 @@ func procAlive(pid int) bool {
 	return true
 }
 
-func isManagedProcess(pid int, marker string) bool {
+// IsManagedProcess reports whether pid is alive and matches marker.
+func IsManagedProcess(pid int, marker string) bool {
 	if !procAlive(pid) {
 		return false
 	}
@@ -143,26 +158,29 @@ func isManagedProcess(pid int, marker string) bool {
 	return strings.Contains(string(data), marker)
 }
 
-func readManagedPID(path, marker string) int {
+// ReadManagedPID returns the PID from path only if it is a managed process.
+func ReadManagedPID(path, marker string) int {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return 0
 	}
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(data)))
-	if !isManagedProcess(pid, marker) {
+	if !IsManagedProcess(pid, marker) {
 		return 0
 	}
 	return pid
 }
 
-func writePIDFile(path string, pid int) error {
+// WritePIDFile writes pid to path in the state dir.
+func WritePIDFile(path string, pid int) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	return os.WriteFile(path, []byte(strconv.Itoa(pid)+"\n"), 0o600)
 }
 
-func removeFileIfPID(path string, pid int) {
+// RemoveFileIfPID removes path only if it still points at pid.
+func RemoveFileIfPID(path string, pid int) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return
@@ -173,7 +191,8 @@ func removeFileIfPID(path string, pid int) {
 	}
 }
 
-func waitPIDGone(pid int, timeout time.Duration) bool {
+// WaitPIDGone waits until pid is gone or timeout expires.
+func WaitPIDGone(pid int, timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for {
 		if !procAlive(pid) {
@@ -186,35 +205,43 @@ func waitPIDGone(pid int, timeout time.Duration) bool {
 	}
 }
 
-func stopSupervisor(pid int, timeout time.Duration) {
+// StopSupervisor sends SIGTERM, then SIGKILL if it does not exit in time.
+func StopSupervisor(pid int, timeout time.Duration) {
 	proc, err := os.FindProcess(pid)
 	if err != nil {
 		return
 	}
 	_ = proc.Signal(syscall.SIGTERM)
-	if !waitPIDGone(pid, timeout) {
+	if !WaitPIDGone(pid, timeout) {
 		_ = proc.Signal(syscall.SIGKILL)
-		_ = waitPIDGone(pid, time.Second)
+		_ = WaitPIDGone(pid, time.Second)
 	}
 }
 
-func runSuperviseChild() int {
-	lp := filepath.Join(mustConfigDir(), "openpair.log")
-	report := childReporter()
-	defer report(startReport{OK: false, Label: "OpenPair", Msg: "supervisor exited before becoming ready", Fix: "Logs: " + lp})
+// MustConfigDir returns the config dir, or "" on error.
+func MustConfigDir() string {
+	d, _ := config.Dir()
+	return d
+}
+
+// RunSuperviseChild runs the supervisor child process and reports readiness over fd 3.
+func RunSuperviseChild() error {
+	lp := filepath.Join(MustConfigDir(), "openpair.log")
+	report := Reporter()
+	defer report(Report{OK: false, Label: "OpenPair", Msg: "supervisor exited before becoming ready", Fix: "Logs: " + lp})
 
 	cfg, err := config.Load()
 	if err != nil {
-		report(startReport{OK: false, Label: "Config", Msg: "could not read config", Fix: err.Error()})
-		return 1
+		report(Report{OK: false, Label: "Config", Msg: "could not read config", Fix: err.Error()})
+		return &Error{Label: "Config", Msg: "could not read config", Fix: err.Error()}
 	}
 	return supervise(cfg, report)
 }
 
-func supervise(cfg config.Config, report func(startReport)) int {
-	fail := func(label, msg, fix string) int {
-		report(startReport{OK: false, Label: label, Msg: msg, Fix: fix})
-		return 1
+func supervise(cfg config.Config, report func(Report)) *Error {
+	fail := func(label, msg, fix string) *Error {
+		report(Report{OK: false, Label: label, Msg: msg, Fix: fix})
+		return &Error{Label: label, Msg: msg, Fix: fix}
 	}
 
 	hasConfig, configText, err := tailscale.HasExistingConfig()
@@ -226,15 +253,15 @@ func supervise(cfg config.Config, report func(startReport)) int {
 			"openpair will not overwrite it (and never runs 'tailscale serve reset').\nCheck: tailscale serve status")
 	}
 
-	_, logFile, err := openLogFile()
+	_, logFile, err := OpenLogFile()
 	if err != nil {
 		return fail("Logs", "could not open log file", err.Error())
 	}
 	defer logFile.Close()
-	logPath := filepath.Join(mustConfigDir(), "openpair.log")
+	logPath := filepath.Join(MustConfigDir(), "openpair.log")
 
 	pidPath, _ := config.PIDPath()
-	defer removeFileIfPID(pidPath, os.Getpid())
+	defer RemoveFileIfPID(pidPath, os.Getpid())
 
 	// Start Tailscale serve first so Tailscale prerequisites fail fast before Caddy starts.
 	tsCmd, tsOut := tailscale.ServeCommandCapture(cfg.OpenCodePort, logFile)
@@ -310,7 +337,7 @@ func supervise(cfg config.Config, report func(startReport)) int {
 			return fail("Caddy", msg, fix)
 		default:
 		}
-		if tcpReachable(caddyAddr) {
+		if TCPReachable(caddyAddr) {
 			caddyReady = true
 			break
 		}
@@ -328,7 +355,7 @@ func supervise(cfg config.Config, report func(startReport)) int {
 	}
 
 	// Ready: hand control back to `openpair up` (which exits immediately).
-	report(startReport{OK: true})
+	report(Report{OK: true})
 
 	sigCh := make(chan os.Signal, 2)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
@@ -346,12 +373,7 @@ func supervise(cfg config.Config, report func(startReport)) int {
 	stopTailscale(tsCmd, tsDone, &tsExited)
 	_ = tailscale.Clear(cfg.OpenCodePort)
 	fmt.Fprintln(logFile, "supervisor stopped cleanly")
-	return 0
-}
-
-func mustConfigDir() string {
-	d, _ := config.Dir()
-	return d
+	return nil
 }
 
 func tsFailureReason(out, logPath string) (string, string) {
@@ -429,7 +451,8 @@ func waitChan(ch <-chan error, timeout time.Duration) bool {
 	}
 }
 
-func tcpReachable(addr string) bool {
+// TCPReachable dials addr once with a short timeout.
+func TCPReachable(addr string) bool {
 	c, err := net.DialTimeout("tcp", addr, 400*time.Millisecond)
 	if err != nil {
 		return false
@@ -438,22 +461,23 @@ func tcpReachable(addr string) bool {
 	return true
 }
 
-func waitTCPClosed(addr string, timeout time.Duration) bool {
+// WaitTCPClosed waits until addr stops accepting connections.
+func WaitTCPClosed(addr string, timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for {
-		if !tcpReachable(addr) {
+		if !TCPReachable(addr) {
 			return true
 		}
 		if time.Now().After(deadline) {
-			return !tcpReachable(addr)
+			return !TCPReachable(addr)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 }
 
-// killOrphans stops leftover openpair-managed Caddy / tailscale serve processes
+// KillOrphans stops leftover openpair-managed Caddy / tailscale serve processes
 // (only exact matches; never foreign servers).
-func killOrphans(cfg config.Config) {
+func KillOrphans(cfg config.Config) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		return
@@ -495,10 +519,10 @@ func killOrphans(cfg config.Config) {
 		}
 	}
 	for _, v := range victims {
-		if !waitPIDGone(v.pid, 1500*time.Millisecond) {
+		if !WaitPIDGone(v.pid, 1500*time.Millisecond) {
 			if proc, err := os.FindProcess(v.pid); err == nil {
 				_ = proc.Signal(syscall.SIGKILL)
-				_ = waitPIDGone(v.pid, 500*time.Millisecond)
+				_ = WaitPIDGone(v.pid, 500*time.Millisecond)
 			}
 		}
 	}
@@ -554,4 +578,13 @@ func caddyFailureReason(out string, cfg config.Config, logPath string) (string, 
 		return firstLine(lastErr), "Logs: " + logPath
 	}
 	return "", "Logs: " + logPath
+}
+
+func firstLine(s string) string {
+	for _, line := range strings.Split(s, "\n") {
+		if t := strings.TrimSpace(line); t != "" {
+			return t
+		}
+	}
+	return strings.TrimSpace(s)
 }

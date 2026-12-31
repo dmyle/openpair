@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/dmyle/openpair/internal/config"
+	"github.com/dmyle/openpair/internal/supervisor"
 	"github.com/dmyle/openpair/internal/tailscale"
 	qrcode "github.com/skip2/go-qrcode"
 )
@@ -46,13 +47,13 @@ func printTerminalQR(text string) {
 func printComponentLines(cfg config.Config) bool {
 	allUp := true
 	ocAddr := net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.OpenCodePort))
-	if tcpReachable(ocAddr) {
+	if supervisor.TCPReachable(ocAddr) {
 		printOK("OpenCode", "running on "+ocAddr)
 	} else {
 		printFail("OpenCode", "not running", "")
 		allUp = false
 	}
-	if cfg.LanIP != "" && tcpReachable(net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))) {
+	if cfg.LanIP != "" && supervisor.TCPReachable(net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))) {
 		printOK("Caddy", lanURL(cfg))
 	} else {
 		printFail("Caddy", "not running", "")

@@ -9,6 +9,7 @@ import (
 
 	"github.com/dmyle/openpair/internal/config"
 	"github.com/dmyle/openpair/internal/opencode"
+	"github.com/dmyle/openpair/internal/supervisor"
 	"github.com/dmyle/openpair/internal/tailscale"
 	"github.com/urfave/cli/v2"
 )
@@ -71,7 +72,7 @@ func runPair(lanIP string, target string, showLink bool) int {
 			return 1
 		}
 		addr := net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))
-		if !tcpReachable(addr) {
+		if !supervisor.TCPReachable(addr) {
 			printFail("Caddy", "not running", "Run: openpair up")
 			return 1
 		}

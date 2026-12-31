@@ -13,6 +13,7 @@ import (
 	"github.com/dmyle/openpair/internal/config"
 	"github.com/dmyle/openpair/internal/netinfo"
 	"github.com/dmyle/openpair/internal/opencode"
+	"github.com/dmyle/openpair/internal/supervisor"
 	"github.com/dmyle/openpair/internal/tailscale"
 	"github.com/urfave/cli/v2"
 )
@@ -35,7 +36,11 @@ func superviseCommand() *cli.Command {
 		Name:   "__supervise",
 		Hidden: true,
 		Action: func(c *cli.Context) error {
-			return exitCode(runSuperviseChild())
+			err := supervisor.RunSuperviseChild()
+			if err != nil {
+				return exitCode(1)
+			}
+			return nil
 		},
 	}
 }
@@ -67,20 +72,20 @@ func runUp(lanIP string) int {
 	ipChanged := cfg.LanIP != "" && desiredIP != cfg.LanIP
 
 	pidPath, _ := config.PIDPath()
-	pid := readManagedPID(pidPath, "__supervise")
+	pid := supervisor.ReadManagedPID(pidPath, "__supervise")
 	if pid > 0 && !ipChanged && upLive(cfg) {
 		if printUpStatus(cfg, true) {
 			return 0
 		}
 	}
 	if pid > 0 {
-		stopSupervisor(pid, 5*time.Second)
+		supervisor.StopSupervisor(pid, 5*time.Second)
 	}
 	_ = os.Remove(pidPath)
-	killOrphans(cfg)
+	supervisor.KillOrphans(cfg)
 	_ = tailscale.Clear(cfg.OpenCodePort)
 	if cfg.LanIP != "" {
-		waitTCPClosed(net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort)), 3*time.Second)
+		supervisor.WaitTCPClosed(net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort)), 3*time.Second)
 	}
 
 	cfg.LanIP = desiredIP
@@ -90,7 +95,7 @@ func runUp(lanIP string) int {
 		return 1
 	}
 	caddyAddr := net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))
-	if tcpReachable(caddyAddr) && !waitTCPClosed(caddyAddr, 2*time.Second) {
+	if supervisor.TCPReachable(caddyAddr) && !supervisor.WaitTCPClosed(caddyAddr, 2*time.Second) {
 		printFail("Caddy", "port "+strconv.Itoa(cfg.LanPort)+" already in use on "+cfg.LanIP,
 			"Stop whatever is listening there, then rerun: openpair up")
 		return 1
@@ -114,31 +119,31 @@ func runUp(lanIP string) int {
 		return 1
 	}
 
-	logPath, logFile, err := openLogFile()
+	logPath, logFile, err := supervisor.OpenLogFile()
 	if err != nil {
 		printFail("Logs", "could not open log file", err.Error())
 		return 1
 	}
 	defer logFile.Close()
 
-	cmd, readyR, err := spawnDetached(logFile, "__supervise")
+	cmd, readyR, err := supervisor.SpawnDetached(logFile, "__supervise")
 	if err != nil {
 		printFail("OpenPair", "could not start background supervisor", err.Error())
 		return 1
 	}
-	_ = writePIDFile(pidPath, cmd.Process.Pid)
+	_ = supervisor.WritePIDFile(pidPath, cmd.Process.Pid)
 
-	rep, err := waitStartReport(readyR, 20*time.Second)
+	rep, err := supervisor.WaitStartReport(readyR, 20*time.Second)
 	if err != nil {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		_ = cmd.Process.Kill()
-		killOrphans(cfg)
-		removeFileIfPID(pidPath, cmd.Process.Pid)
+		supervisor.KillOrphans(cfg)
+		supervisor.RemoveFileIfPID(pidPath, cmd.Process.Pid)
 		printFail("OpenPair", "background start timed out or failed", "Logs: "+logPath)
 		return 1
 	}
 	if !rep.OK {
-		removeFileIfPID(pidPath, cmd.Process.Pid)
+		supervisor.RemoveFileIfPID(pidPath, cmd.Process.Pid)
 		printFail(rep.Label, rep.Msg, rep.Fix)
 		return 1
 	}
@@ -152,13 +157,13 @@ func runUp(lanIP string) int {
 
 func upLive(cfg config.Config) bool {
 	ocAddr := net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.OpenCodePort))
-	if !tcpReachable(ocAddr) {
+	if !supervisor.TCPReachable(ocAddr) {
 		return false
 	}
 	if cfg.LanIP == "" {
 		return false
 	}
-	if !tcpReachable(net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))) {
+	if !supervisor.TCPReachable(net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))) {
 		return false
 	}
 	_, serving, err := tailscale.ServeHost(cfg.OpenCodePort)
@@ -181,13 +186,13 @@ func printUpStatus(cfg config.Config, reused bool) bool {
 
 func ensureOpenCodeRunning(port int) error {
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
-	if tcpReachable(addr) {
+	if supervisor.TCPReachable(addr) {
 		return nil
 	}
 	startErr := opencode.ServiceStart()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		if tcpReachable(addr) {
+		if supervisor.TCPReachable(addr) {
 			return nil
 		}
 		time.Sleep(200 * time.Millisecond)

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/dmyle/openpair/internal/config"
+	"github.com/dmyle/openpair/internal/supervisor"
 	qrcode "github.com/skip2/go-qrcode"
 	"github.com/urfave/cli/v2"
 )
@@ -235,7 +236,7 @@ func runCert(outPath string, listen string, lanIPFlag string, noQR bool, timeout
 	if sp != "" {
 		if raw, rerr := os.ReadFile(sp); rerr == nil {
 			var st certState
-			if json.Unmarshal(raw, &st) == nil && st.PID > 0 && isManagedProcess(st.PID, "__cert-serve") {
+			if json.Unmarshal(raw, &st) == nil && st.PID > 0 && supervisor.IsManagedProcess(st.PID, "__cert-serve") {
 				if probeCertServer(st.URLHostPort()) {
 					rem := time.Duration(st.TimeoutSec)*time.Second - time.Since(st.StartedAt)
 					printCertInfo(st.URL, fingerprint, rem, noQR, true)
@@ -244,9 +245,9 @@ func runCert(outPath string, listen string, lanIPFlag string, noQR bool, timeout
 				// Stale/unreachable managed server: stop it before starting a new one.
 				if proc, perr := os.FindProcess(st.PID); perr == nil {
 					_ = proc.Signal(syscall.SIGTERM)
-					if !waitPIDGone(st.PID, 2*time.Second) {
+					if !supervisor.WaitPIDGone(st.PID, 2*time.Second) {
 						_ = proc.Signal(syscall.SIGKILL)
-						_ = waitPIDGone(st.PID, time.Second)
+						_ = supervisor.WaitPIDGone(st.PID, time.Second)
 					}
 				}
 			}
@@ -259,7 +260,7 @@ func runCert(outPath string, listen string, lanIPFlag string, noQR bool, timeout
 		printCertInfo(pageURL, fingerprint, 0, noQR, true)
 		return 0
 	}
-	if tcpReachable(addr) {
+	if supervisor.TCPReachable(addr) {
 		printFail("Cert server", "address "+addr+" is already in use", "Pick another port: openpair cert --listen :8445")
 		return 1
 	}
@@ -267,21 +268,21 @@ func runCert(outPath string, listen string, lanIPFlag string, noQR bool, timeout
 	if timeout <= 0 {
 		timeout = 5 * time.Minute
 	}
-	logPath, logFile, err := openLogFile()
+	logPath, logFile, err := supervisor.OpenLogFile()
 	if err != nil {
 		printFail("Logs", "could not open log file", err.Error())
 		return 1
 	}
 	defer logFile.Close()
 
-	cmd, readyR, err := spawnDetached(logFile, "__cert-serve",
+	cmd, readyR, err := supervisor.SpawnDetached(logFile, "__cert-serve",
 		"--listen", addr, "--lan-ip", ip, "--timeout", timeout.String())
 	if err != nil {
 		printFail("Cert server", "could not start background server", err.Error())
 		return 1
 	}
 
-	rep, err := waitStartReport(readyR, 6*time.Second)
+	rep, err := supervisor.WaitStartReport(readyR, 6*time.Second)
 	if err != nil {
 		_ = cmd.Process.Kill()
 		printFail("Cert server", "failed to start in time", "Logs: "+logPath)
@@ -326,34 +327,34 @@ func fmtDurationShort(d time.Duration) string {
 }
 
 func runCertChild(listen string, lanIPFlag string, timeout time.Duration) int {
-	report := childReporter()
-	defer report(startReport{OK: false, Label: "Cert server", Msg: "exited before becoming ready", Fix: "Logs: " + filepath.Join(mustConfigDir(), "openpair.log")})
+	report := supervisor.Reporter()
+	defer report(supervisor.Report{OK: false, Label: "Cert server", Msg: "exited before becoming ready", Fix: "Logs: " + filepath.Join(supervisor.MustConfigDir(), "openpair.log")})
 
 	data, err := os.ReadFile(caddyCAPath())
 	if err != nil {
-		report(startReport{OK: false, Label: "Caddy CA", Msg: "could not read CA cert", Fix: err.Error()})
+		report(supervisor.Report{OK: false, Label: "Caddy CA", Msg: "could not read CA cert", Fix: err.Error()})
 		return 1
 	}
 	fingerprint, err := certFingerprint(data)
 	if err != nil {
-		report(startReport{OK: false, Label: "Caddy CA", Msg: "could not parse CA cert", Fix: err.Error()})
+		report(supervisor.Report{OK: false, Label: "Caddy CA", Msg: "could not parse CA cert", Fix: err.Error()})
 		return 1
 	}
 	ip, err := resolveLanIP(lanIPFlag)
 	if err != nil {
-		report(startReport{OK: false, Label: "Network", Msg: "could not detect LAN IP", Fix: err.Error()})
+		report(supervisor.Report{OK: false, Label: "Network", Msg: "could not detect LAN IP", Fix: err.Error()})
 		return 1
 	}
 	addr, err := certAddr(ip, listen)
 	if err != nil {
-		report(startReport{OK: false, Label: "Cert server", Msg: err.Error(), Fix: "Use --listen :8444"})
+		report(supervisor.Report{OK: false, Label: "Cert server", Msg: err.Error(), Fix: "Use --listen :8444"})
 		return 1
 	}
 	pageURL := "http://" + addr + "/"
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		report(startReport{OK: false, Label: "Cert server", Msg: "could not listen on " + addr, Fix: err.Error() + "\nTry another port: openpair cert --listen :8445"})
+		report(supervisor.Report{OK: false, Label: "Cert server", Msg: "could not listen on " + addr, Fix: err.Error() + "\nTry another port: openpair cert --listen :8445"})
 		return 1
 	}
 
@@ -384,7 +385,7 @@ func runCertChild(listen string, lanIPFlag string, timeout time.Duration) int {
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()
 
-	report(startReport{OK: true})
+	report(supervisor.Report{OK: true})
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
@@ -428,18 +429,18 @@ func stopCertServer() (addr string, wasRunning bool, err error) {
 		return "", false, nil
 	}
 	addr = st.URLHostPort()
-	if st.PID > 0 && isManagedProcess(st.PID, "__cert-serve") {
+	if st.PID > 0 && supervisor.IsManagedProcess(st.PID, "__cert-serve") {
 		wasRunning = true
 		if proc, e := os.FindProcess(st.PID); e == nil {
 			_ = proc.Signal(syscall.SIGTERM)
-			if !waitPIDGone(st.PID, 2*time.Second) {
+			if !supervisor.WaitPIDGone(st.PID, 2*time.Second) {
 				_ = proc.Signal(syscall.SIGKILL)
-				_ = waitPIDGone(st.PID, time.Second)
+				_ = supervisor.WaitPIDGone(st.PID, time.Second)
 			}
 		}
 	}
 	_ = os.Remove(sp)
-	if wasRunning && addr != "" && !waitTCPClosed(addr, 2*time.Second) {
+	if wasRunning && addr != "" && !supervisor.WaitTCPClosed(addr, 2*time.Second) {
 		return addr, true, fmt.Errorf("still listening on %s", addr)
 	}
 	return addr, wasRunning, nil

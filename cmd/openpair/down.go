@@ -8,6 +8,7 @@ import (
 
 	"github.com/dmyle/openpair/internal/config"
 	"github.com/dmyle/openpair/internal/opencode"
+	"github.com/dmyle/openpair/internal/supervisor"
 	"github.com/dmyle/openpair/internal/tailscale"
 	"github.com/urfave/cli/v2"
 )
@@ -32,16 +33,16 @@ func runDown() int {
 	_, certWasRunning, certErr := stopCertServer()
 
 	pidPath, _ := config.PIDPath()
-	if pid := readManagedPID(pidPath, "__supervise"); pid > 0 {
-		stopSupervisor(pid, 5*time.Second)
+	if pid := supervisor.ReadManagedPID(pidPath, "__supervise"); pid > 0 {
+		supervisor.StopSupervisor(pid, 5*time.Second)
 	}
 	_ = os.Remove(pidPath)
-	killOrphans(cfg)
+	supervisor.KillOrphans(cfg)
 
 	// Caddy
 	if cfg.LanIP != "" {
 		caddyAddr := net.JoinHostPort(cfg.LanIP, strconv.Itoa(cfg.LanPort))
-		if waitTCPClosed(caddyAddr, 3*time.Second) {
+		if supervisor.WaitTCPClosed(caddyAddr, 3*time.Second) {
 			printOK("Caddy", "stopped")
 		} else {
 			printFail("Caddy", "still listening on "+caddyAddr, "Stop whatever is using that port, then rerun: openpair down")
@@ -68,10 +69,10 @@ func runDown() int {
 	// OpenCode service
 	ocAddr := net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.OpenCodePort))
 	var stopErr error
-	if tcpReachable(ocAddr) {
+	if supervisor.TCPReachable(ocAddr) {
 		stopErr = opencode.ServiceStop()
 	}
-	if waitTCPClosed(ocAddr, 5*time.Second) {
+	if supervisor.WaitTCPClosed(ocAddr, 5*time.Second) {
 		printOK("OpenCode", "stopped")
 	} else {
 		fix := "Run: opencode service stop"
