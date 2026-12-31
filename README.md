@@ -21,7 +21,11 @@ This is essentially automating a secure tunnel from your PC to your phone: TLS o
 
 ## Demo
 
+A quick walkthrough of the command surface. This only shows help and live status; it does not run `setup`, `up`, `pair`, `down`, or `cleanup`.
+
 ![openpair terminal walkthrough](docs/screenshots/demo.gif)
+
+To regenerate it, run `vhs docs/demo.tape` from the repo root after `make build`.
 
 ## Install
 
