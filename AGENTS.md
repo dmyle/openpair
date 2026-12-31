@@ -26,7 +26,7 @@ Run `make fmt && make vet && make test && make build` after code changes. Automa
 
 ## Layout
 
-- `cmd/openpair/` is for the CLI: one file per user command (`setup`, `doctor`, `up`, `status`, `down`, `cleanup`, `pair`, `cert`), plus `main.go` for command definitions and `output.go` for shared `✓`/`✗` and QR output.
+- `cmd/openpair/` is for the CLI: one file per user command (`setup`, `doctor`, `up`, `status`, `down`, `cleanup`, `pair`, `cert`, `version`), plus `main.go` for command definitions and `output.go` for shared `✓`/`✗` and QR output.
 - Everything else lives in `internal/` and returns errors instead of printing. Background supervision belongs in `internal/supervisor`; the cert download page belongs in `internal/certserver`.
 - Keep the tree lean: don't copy it here verbatim; treat the layout as a rule, not a checklist.
 
@@ -48,6 +48,7 @@ Run `make fmt && make vet && make test && make build` after code changes. Automa
 - **`cert --rotate` is rename-only and never stops OpenCode.** It backs up Caddy's local authority/leaf storage to `.pre-rotate-` names (no deletion), refuses while a Caddy openpair didn't start may share the default data dir, requires `--yes` when stdin is not a terminal, and restores the backup on failure.
 - **Output format.** `✓`/`✗` status lines, at most one next step. Use `printOK`/`printFail`; child process logs go to `~/.config/openpair/openpair.log`.
 - **Linux-only** pieces (`/proc`, Caddy data path, POSIX signals) are assumed.
+- **Versioning is derived, never hardcoded.** There is no version constant to bump on changes. `openpair version` reports the release tag when installed with one, otherwise Odin-style `dev-YYYY-MM:<short commit>` from the Go build info (`-dirty` for uncommitted changes). Cut a release by tagging a commit; never add a manual version bump.
 
 ## Safety when testing
 

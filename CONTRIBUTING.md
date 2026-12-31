@@ -30,6 +30,7 @@ make clean    # rm -rf bin
 | `cleanup.go` | `runCleanup` (stops services and removes openpair files) |
 | `pair.go` | `runPair`, link extraction, URLs |
 | `cert.go` | `runCert`, `runCertChild`, fingerprint, state, `stopCertServer`, `--out`, `runCertRotate` (`--rotate`) |
+| `version.go` | `versionCommand`, `Version` derived from the Go build info (no version constant) |
 | `output.go` | `✓`/`✗`, QR drawing, shared live status lines |
 
 ### `internal/`
@@ -57,6 +58,7 @@ make clean    # rm -rf bin
 - **Down stops everything.** Caddy (when it was configured), Tailscale serve (scoped), OpenCode (`opencode service stop`), and the background cert server. Each result is verified; failures don't skip later steps.
 - **CA rotation is rename-only and refuses strangers.** `cert --rotate` renames Caddy's local authority/leaf storage (`pki/authorities/local`, `certificates/local`) to timestamped `.pre-rotate-` backups instead of deleting, refuses when a Caddy openpair didn't start may share the default data dir, requires `--yes` on non-interactive stdin, never stops the OpenCode service, and restores the backups if the stack fails to come back.
 - **Linux-only pieces.** `/proc` inspection for PID validation/orphan cleanup/foreign-Caddy detection and the Caddy CA path (`~/.local/share/caddy/pki/authorities/local/root.crt`, honoring `XDG_DATA_HOME`).
+- **Versioning is derived, never hardcoded.** There is no version constant to bump. `openpair version` (and `--version`) reports the release tag when installed with one (`go install ...@v1.2.3`), otherwise Odin-style `dev-YYYY-MM:<short commit>` built from the Go build info, with `-dirty` when built with uncommitted changes. Cut a release by tagging a commit; `-ldflags "-X main.version=..."` can override the string.
 
 ## Testing
 

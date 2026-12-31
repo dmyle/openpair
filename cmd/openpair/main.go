@@ -11,8 +11,9 @@ import (
 
 func main() {
 	app := &cli.App{
-		Name:  "openpair",
-		Usage: "Use OpenCode securely on your phone",
+		Name:    "openpair",
+		Usage:   "Use OpenCode securely on your phone",
+		Version: Version(),
 		Commands: []*cli.Command{
 			setupCommand(),
 			doctorCommand(),
@@ -22,6 +23,7 @@ func main() {
 			downCommand(),
 			cleanupCommand(),
 			certCommand(),
+			versionCommand(),
 			superviseCommand(),
 			certServeCommand(),
 		},

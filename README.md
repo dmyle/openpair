@@ -88,6 +88,8 @@ command -v opencode tailscale openpair
 
 After setup, `openpair doctor` re-checks every prerequisite (binaries, OpenCode bind, Tailscale connection/Serve/operator, and Caddy + LAN IP when LAN is enabled) without changing anything. Caddy is reported as optional unless LAN is enabled.
 
+`openpair version` reports the release tag, or `dev-YYYY-MM:<commit>` for the commit the binary was built from (`-dirty` when built with uncommitted changes).
+
 ### 4. Configure OpenPair
 
 This configures OpenCode and Tailscale. Add `--lan` if you also want LAN access (requires Caddy).
@@ -159,6 +161,7 @@ Scan the QR using OpenCode Mobile. The default `openpair pair` also uses the Tai
 | `down` | Stop all managed services |
 | `cleanup` | Stop services and remove generated files |
 | `cert` | Serve, export, or rotate the LAN certificate |
+| `version` | Print the version |
 
 
 ## Troubleshooting
