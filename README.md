@@ -1,6 +1,6 @@
 # openpair
 
-**Securely pair [OpenCode Mobile](https://opencode.ai/mobile) with your desktop OpenCode instance over Tailscale or your local network.**
+Securely pair [OpenCode Mobile](https://opencode.ai/mobile) with your desktop OpenCode instance over Tailscale or your local network.
 
 Linux only.
 
