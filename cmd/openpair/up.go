@@ -14,7 +14,31 @@ import (
 	"github.com/dmyle/openpair/internal/netinfo"
 	"github.com/dmyle/openpair/internal/opencode"
 	"github.com/dmyle/openpair/internal/tailscale"
+	"github.com/urfave/cli/v2"
 )
+
+func upCommand() *cli.Command {
+	return &cli.Command{
+		Name:  "up",
+		Usage: "Start everything",
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "lan-ip", Usage: "LAN IPv4 address (auto-detected if empty)"},
+		},
+		Action: func(c *cli.Context) error {
+			return exitCode(runUp(c.String("lan-ip")))
+		},
+	}
+}
+
+func superviseCommand() *cli.Command {
+	return &cli.Command{
+		Name:   "__supervise",
+		Hidden: true,
+		Action: func(c *cli.Context) error {
+			return exitCode(runSuperviseChild())
+		},
+	}
+}
 
 func runUp(lanIP string) int {
 	for _, bin := range []string{"opencode", "caddy", "tailscale"} {

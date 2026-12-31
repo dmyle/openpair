@@ -14,7 +14,24 @@ import (
 	"github.com/dmyle/openpair/internal/netinfo"
 	"github.com/dmyle/openpair/internal/opencode"
 	"github.com/dmyle/openpair/internal/tailscale"
+	"github.com/urfave/cli/v2"
 )
+
+func setupCommand() *cli.Command {
+	return &cli.Command{
+		Name:  "setup",
+		Usage: "Configure once",
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "lan-ip", Usage: "LAN IPv4 address (auto-detected if empty)"},
+			&cli.IntFlag{Name: "port", Value: 4096, Usage: "OpenCode local port"},
+			&cli.IntFlag{Name: "lan-port", Value: 8443, Usage: "LAN HTTPS port (Caddy)"},
+			&cli.BoolFlag{Name: "reset-password", Usage: "Rotate OpenCode service password (invalidates existing paired sessions)"},
+		},
+		Action: func(c *cli.Context) error {
+			return exitCode(runSetup(c.String("lan-ip"), c.Int("port"), c.Int("lan-port"), c.Bool("reset-password")))
+		},
+	}
+}
 
 func requireBin(name string) error {
 	if _, err := exec.LookPath(name); err != nil {

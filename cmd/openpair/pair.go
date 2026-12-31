@@ -10,7 +10,23 @@ import (
 	"github.com/dmyle/openpair/internal/config"
 	"github.com/dmyle/openpair/internal/opencode"
 	"github.com/dmyle/openpair/internal/tailscale"
+	"github.com/urfave/cli/v2"
 )
+
+func pairCommand() *cli.Command {
+	return &cli.Command{
+		Name:  "pair",
+		Usage: "Show a pairing QR",
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "lan-ip", Usage: "LAN IPv4 address (auto-detected if empty)"},
+			&cli.StringFlag{Name: "target", Value: "ts", Usage: "ts or lan"},
+			&cli.BoolFlag{Name: "link", Usage: "Also print the raw pairing link"},
+		},
+		Action: func(c *cli.Context) error {
+			return exitCode(runPair(c.String("lan-ip"), c.String("target"), c.Bool("link")))
+		},
+	}
+}
 
 var (
 	ansiRE     = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)

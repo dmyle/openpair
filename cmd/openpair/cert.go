@@ -23,7 +23,40 @@ import (
 
 	"github.com/dmyle/openpair/internal/config"
 	qrcode "github.com/skip2/go-qrcode"
+	"github.com/urfave/cli/v2"
 )
+
+func certCommand() *cli.Command {
+	return &cli.Command{
+		Name:  "cert",
+		Usage: "Install the LAN certificate on your phone",
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "out", Usage: "Write CA cert to this file and exit"},
+			&cli.StringFlag{Name: "listen", Value: ":8444", Usage: "Port or address for cert download page (binds LAN IP by default)"},
+			&cli.DurationFlag{Name: "timeout", Value: 5 * time.Minute, Usage: "Auto-stop timer for background cert server"},
+			&cli.StringFlag{Name: "lan-ip", Usage: "LAN IPv4 address for QR/download URL (auto-detected if empty)"},
+			&cli.BoolFlag{Name: "no-qr", Usage: "Do not render terminal QR, just print URL"},
+		},
+		Action: func(c *cli.Context) error {
+			return exitCode(runCert(c.String("out"), c.String("listen"), c.String("lan-ip"), c.Bool("no-qr"), c.Duration("timeout")))
+		},
+	}
+}
+
+func certServeCommand() *cli.Command {
+	return &cli.Command{
+		Name:   "__cert-serve",
+		Hidden: true,
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "listen", Value: ":8444"},
+			&cli.StringFlag{Name: "lan-ip"},
+			&cli.DurationFlag{Name: "timeout", Value: 5 * time.Minute},
+		},
+		Action: func(c *cli.Context) error {
+			return exitCode(runCertChild(c.String("listen"), c.String("lan-ip"), c.Duration("timeout")))
+		},
+	}
+}
 
 //go:embed cert.html
 var certPageTemplate string

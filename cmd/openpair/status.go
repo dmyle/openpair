@@ -7,7 +7,21 @@ import (
 
 	"github.com/dmyle/openpair/internal/config"
 	"github.com/dmyle/openpair/internal/tailscale"
+	"github.com/urfave/cli/v2"
 )
+
+func statusCommand() *cli.Command {
+	return &cli.Command{
+		Name:  "status",
+		Usage: "Show what's running",
+		Flags: []cli.Flag{
+			&cli.BoolFlag{Name: "verbose", Aliases: []string{"v"}, Usage: "Show paths, config and raw service output"},
+		},
+		Action: func(c *cli.Context) error {
+			return exitCode(runStatus(c.Bool("verbose")))
+		},
+	}
+}
 
 func runStatus(verbose bool) int {
 	cfg, err := config.Load()

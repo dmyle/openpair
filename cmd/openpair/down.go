@@ -9,7 +9,18 @@ import (
 	"github.com/dmyle/openpair/internal/config"
 	"github.com/dmyle/openpair/internal/opencode"
 	"github.com/dmyle/openpair/internal/tailscale"
+	"github.com/urfave/cli/v2"
 )
+
+func downCommand() *cli.Command {
+	return &cli.Command{
+		Name:  "down",
+		Usage: "Stop everything",
+		Action: func(c *cli.Context) error {
+			return exitCode(runDown())
+		},
+	}
+}
 
 func runDown() int {
 	cfg, err := config.Load()
