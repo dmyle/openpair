@@ -104,6 +104,22 @@ Started      2026-12-31 15:04:13 PST
 Running for  52m58s
 ```
 
+## Demo
+
+A safe terminal walkthrough is available as a VHS tape. It only shows help and status output; it does not run `setup`, `up`, `down`, or `cleanup`.
+
+![openpair terminal walkthrough](docs/screenshots/demo.gif)
+
+To regenerate it:
+
+```sh
+go install github.com/charmbracelet/vhs@latest
+make build
+vhs docs/demo.tape
+```
+
+The generated GIF is written to `docs/screenshots/demo.gif`.
+
 ## LAN instead of Tailscale
 
 Your phone must be on the same Wi-Fi/LAN (and the router must allow client-to-client traffic). With `up` running:
